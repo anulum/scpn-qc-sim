@@ -1,0 +1,41 @@
+{
+ "description": "Hand-written decision guards per module, from reading the source; independent of the tool's own enumeration.",
+ "modules": [
+  {
+   "guards": [
+    {
+     "count": 2,
+     "function": "main",
+     "kind": "return"
+    }
+   ],
+   "path": "src/scpn_qc_sim/command.py",
+   "tests": [
+    "tests/test_command.py"
+   ]
+  },
+  {
+   "guards": [
+    {
+     "count": 1,
+     "function": "_bounded",
+     "kind": "raise"
+    },
+    {
+     "count": 1,
+     "function": "_bath",
+     "kind": "return"
+    },
+    {
+     "count": 2,
+     "function": "predict_occupation",
+     "kind": "raise"
+    }
+   ],
+   "path": "src/scpn_qc_sim/thermal_line.py",
+   "tests": [
+    "tests/test_thermal_line.py"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,636 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — workflow job and action rules
+"""Selected job roles, action contracts and controlled workflow reports."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from check_repository_metadata import SCOPE
+
+PROVENANCE_SHA256 = "454feb9c96dda61d68e43672b8b15e55e7f3bae6c3319020706af5555e8b1df3"
+ROLES = {
+    "ci.yml": "correctness",
+    "pre-commit.yml": "hook-parity",
+    "docs.yml": "documentation",
+    "security-audit.yml": "audit",
+    "codeql.yml": "analysis",
+    "sbom.yml": "inventory",
+    "scorecard.yml": "publication",
+    "dependency-review.yml": "review",
+}
+HARDEN_RUNNER = "step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab"
+HARDEN_INPUTS: dict[str, object] = {"egress-policy": "audit"}
+HARDEN_STEP: dict[str, object] = {
+    "name": "Harden the runner and record its egress",
+    "uses": HARDEN_RUNNER,
+    "with": HARDEN_INPUTS,
+}
+CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+DEPENDENCY_REVIEW = "actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec"
+DEPENDENCY_REVIEW_INPUTS: dict[str, object] = {
+    "fail-on-severity": "low",
+    "comment-summary-in-pr": "never",
+}
+SETUP_UV = "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951"
+CODEQL_INIT = "github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3"
+CODEQL_ANALYZE = "github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3"
+PUBLICATION_ACTION = "ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5"
+PUBLICATION_SCOPE = "$" + "{{ github.event.repository.private == false }}"
+PUBLICATION_TRIGGERS: dict[str, object] = {
+    "push": {"branches": ["main"]},
+    "schedule": [{"cron": "48 4 * * 1"}],
+}
+PUBLICATION_STEPS: list[dict[str, object]] = [
+    HARDEN_STEP,
+    {
+        "name": "Read the exact source",
+        "uses": CHECKOUT,
+        "with": {"persist-credentials": False, "fetch-depth": 0},
+    },
+    {
+        "name": "Analyse and publish the Scorecard result",
+        "uses": PUBLICATION_ACTION,
+        "with": {
+            "results_file": "scorecard-results.json",
+            "results_format": "json",
+            "publish_results": True,
+            "fail_on_publish_error": True,
+        },
+    },
+]
+UV_CHECKSUM = "7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595"
+MAX_BYTES = 262_144
+
+
+BASE_OPERATIONS: list[tuple[str, str]] = [
+    ("uses", HARDEN_RUNNER),
+    ("uses", "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"),
+    (
+        "run",
+        "mkdir -p .tool-cache/tmp .tool-cache/uv-cache .tool-cache/pre-commit .tool-cache/reports",
+    ),
+    ("uses", "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951"),
+    (
+        "run",
+        "uv venv --python 3.13.16 .venv\nuv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt",
+    ),
+]
+
+APPROVED_OPERATIONS: dict[str, list[tuple[str, str]]] = {
+    "codeql.yml": [
+        *BASE_OPERATIONS,
+        (
+            "run",
+            "mkdir -p .tool-cache/codeql\ncurl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --output .tool-cache/codeql/bundle.tar.gz https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-linux64.tar.gz\nsha256sum --check --strict <<'CHECKSUM'\n89824352b54c92eaff54dfcd27cfada6cb579a4c09d6668eba01a32d5a63745d  .tool-cache/codeql/bundle.tar.gz\nCHECKSUM\ntest \"$(wc -c < .tool-cache/codeql/bundle.tar.gz)\" -eq 696152722",
+        ),
+        ("uses", "github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3"),
+        ("uses", "github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3"),
+    ],
+    "docs.yml": [
+        *BASE_OPERATIONS,
+        ("run", "make native-tools"),
+        ("run", "make links"),
+        ("run", "make accessibility"),
+    ],
+    "dependency-review.yml": [*BASE_OPERATIONS[:2], ("uses", DEPENDENCY_REVIEW)],
+    "pre-commit.yml": [*BASE_OPERATIONS, ("run", "make native-tools"), ("run", "make hook-check")],
+    "sbom.yml": [*BASE_OPERATIONS, ("run", "make native-tools"), ("run", "make sbom")],
+    "security-audit.yml": [
+        *BASE_OPERATIONS,
+        ("run", "make native-tools"),
+        ("run", "make source-audit"),
+    ],
+}
+
+
+CACHE_RESTORE = "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+CACHE_SAVE = "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+UPLOAD_ARTIFACT = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+DOWNLOAD_ARTIFACT = "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
+SHARD_COUNT = 4
+SETUP_UV_INPUTS: dict[str, object] = {
+    "version": "0.13.14",
+    "checksum": UV_CHECKSUM,
+    "python-version": "3.13.16",
+    "python-arch": "x86_64",
+    "enable-cache": True,
+    "save-cache": False,
+    "cache-local-path": ".tool-cache/uv-cache",
+    "cache-dependency-glob": "requirements-dev.txt\nrequirements-rejection.txt\npyproject.toml",
+    "download-from-astral-mirror": False,
+}
+REJECTION_FIXTURE = (
+    "uv venv --python 3.12.14 .tool-cache/python-rejection\n"
+    "uv pip sync --require-hashes --python .tool-cache/python-rejection/bin/python "
+    "requirements-rejection.txt"
+)
+
+
+def _expression(text: str) -> str:
+    return "$" + "{{ " + text + " }}"
+
+
+def _job_environment(job_class: str) -> dict[str, object]:
+    return {"CI_JOB_CLASS": job_class, "CI_SOURCE_SCOPE": "maintained-python-and-repository"}
+
+
+def _upload(name: str, artifact: str, path: str) -> dict[str, object]:
+    return {
+        "name": name,
+        "uses": UPLOAD_ARTIFACT,
+        "with": {
+            "name": artifact,
+            "path": path,
+            "if-no-files-found": "error",
+            "retention-days": 7,
+            "include-hidden-files": True,
+        },
+    }
+
+
+_REJECTION_ENVIRONMENT = {
+    "SCPN_QC_SIM_REJECTION_PYTHON": _expression("github.workspace")
+    + "/.tool-cache/python-rejection/bin/python"
+}
+_SETUP_STEPS: list[dict[str, object]] = [
+    HARDEN_STEP,
+    {
+        "name": "Read the exact source",
+        "uses": CHECKOUT,
+        "with": {"persist-credentials": False, "fetch-depth": 0},
+    },
+    {"name": "Prepare local cache directories", "run": BASE_OPERATIONS[2][1]},
+    {"name": "Select the verified uv release", "uses": SETUP_UV, "with": SETUP_UV_INPUTS},
+    {"name": "Create the actual tooling environment", "run": BASE_OPERATIONS[4][1]},
+]
+_RUNTIME_STEPS: list[dict[str, object]] = [
+    {"name": "Provision the real unsupported-runtime fixture", "run": REJECTION_FIXTURE},
+    {"name": "Verify native executable identities", "run": "make native-tools"},
+]
+_TIMING_PREFIX = (
+    "shard-timings-coverage-"
+    + _expression(
+        "hashFiles('requirements-dev.txt', 'requirements-rejection.txt', 'pyproject.toml')"
+    )
+    + "-"
+)
+_TIMING_KEY = (
+    _TIMING_PREFIX + _expression("github.run_id") + "-" + _expression("github.run_attempt")
+)
+_RUN = _expression("github.run_id") + "-" + _expression("github.run_attempt")
+_DOWNLOAD_PLAN: dict[str, object] = {
+    "name": "Receive the shard plan",
+    "uses": DOWNLOAD_ARTIFACT,
+    "with": {
+        "artifact-ids": _expression("needs.plan.outputs.plan-id"),
+        "path": ".tool-cache/shard-plan",
+        "merge-multiple": True,
+        "digest-mismatch": "error",
+    },
+}
+_DOWNLOAD_REPORTS: dict[str, object] = {
+    "name": "Receive every shard report of this attempt",
+    "uses": DOWNLOAD_ARTIFACT,
+    "with": {
+        "pattern": "shard-report-" + _RUN + "-*",
+        "path": ".tool-cache/shard-reports",
+        "digest-mismatch": "error",
+    },
+}
+_MAIN_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+_RUN_ENVIRONMENT = {
+    "RUN_ID": _expression("github.run_id"),
+    "RUN_ATTEMPT": _expression("github.run_attempt"),
+}
+_GATE_COMMAND = (
+    'test "$PLAN_RESULT" = success\n'
+    'test "$VALIDATION_RESULT" = success\n'
+    'test "$SHARD_RESULT" = success\n'
+    'test "$COMBINE_RESULT" = success\n'
+    'if test "$RECORD_REQUIRED" = true; then test "$RECORD_RESULT" = success; '
+    'else test "$RECORD_RESULT" = skipped; fi'
+)
+CI_JOBS: dict[str, dict[str, object]] = {
+    "plan": {
+        "name": "Shard plan",
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 10,
+        "outputs": {"plan-id": _expression("steps.plan-upload.outputs.artifact-id")},
+        "env": _job_environment("plan"),
+        "steps": [
+            *_SETUP_STEPS,
+            {
+                "name": "Restore the measured module durations",
+                "uses": CACHE_RESTORE,
+                "with": {
+                    "path": ".tool-cache/shard-timings",
+                    "key": _TIMING_KEY,
+                    "restore-keys": _TIMING_PREFIX,
+                },
+            },
+            {"name": "Plan duration-balanced test shards", "run": "make shard-plan"},
+            {
+                "id": "plan-upload",
+                **_upload(
+                    "Hand the plan to every shard",
+                    "shard-plan-" + _RUN,
+                    ".tool-cache/shard-plan/",
+                ),
+            },
+        ],
+    },
+    "validation": {
+        "name": "Repository checks",
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 20,
+        "outputs": {"report-id": _expression("steps.checks-upload.outputs.artifact-id")},
+        "env": _job_environment("correctness"),
+        "steps": [
+            *_SETUP_STEPS,
+            *_RUNTIME_STEPS,
+            {
+                "name": "Run every repository check except the sharded tests",
+                "run": "make ci-checks",
+                "env": _REJECTION_ENVIRONMENT,
+            },
+            {
+                "id": "checks-upload",
+                **_upload(
+                    "Hand the check report to the combine job",
+                    "checks-report-" + _RUN,
+                    ".tool-cache/checks-report/",
+                ),
+            },
+        ],
+    },
+    "shard": {
+        "name": "Test shard " + _expression("matrix.shard"),
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 20,
+        "needs": ["plan"],
+        "strategy": {"fail-fast": False, "matrix": {"shard": list(range(SHARD_COUNT))}},
+        "env": _job_environment("test-shard"),
+        "steps": [
+            *_SETUP_STEPS,
+            *_RUNTIME_STEPS,
+            _DOWNLOAD_PLAN,
+            {
+                "name": "Run exactly this shard's planned modules",
+                "run": "make test-shard",
+                "env": {"SHARD": _expression("matrix.shard"), **_REJECTION_ENVIRONMENT},
+            },
+            _upload(
+                "Hand the observations and coverage data to the combine job",
+                "shard-report-" + _RUN + "-" + _expression("matrix.shard"),
+                ".tool-cache/shard-report/",
+            ),
+        ],
+    },
+    "combine": {
+        "name": "Combined correctness",
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 10,
+        "needs": ["plan", "validation", "shard"],
+        "env": _job_environment("combine"),
+        "steps": [
+            *_SETUP_STEPS,
+            _DOWNLOAD_PLAN,
+            {
+                "name": "Receive the check report",
+                "uses": DOWNLOAD_ARTIFACT,
+                "with": {
+                    "artifact-ids": _expression("needs.validation.outputs.report-id"),
+                    "path": ".tool-cache/checks-report",
+                    "merge-multiple": True,
+                    "digest-mismatch": "error",
+                },
+            },
+            _DOWNLOAD_REPORTS,
+            {
+                "name": "Verify every shard and combine coverage once",
+                "run": "make shard-combine",
+                "env": _RUN_ENVIRONMENT,
+            },
+        ],
+    },
+    "record": {
+        "name": "Record module durations",
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 10,
+        "needs": ["plan", "combine"],
+        "if": _expression(_MAIN_PUSH),
+        "env": _job_environment("record"),
+        "steps": [
+            *_SETUP_STEPS,
+            _DOWNLOAD_PLAN,
+            _DOWNLOAD_REPORTS,
+            {
+                "name": "Fold the verified durations into the timing record",
+                "run": "make shard-record",
+                "env": _RUN_ENVIRONMENT,
+            },
+            {
+                "name": "Save the timing record from main",
+                "uses": CACHE_SAVE,
+                "with": {"path": ".tool-cache/shard-timings", "key": _TIMING_KEY},
+            },
+        ],
+    },
+    "gate": {
+        "name": "Required correctness result",
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 2,
+        "needs": ["plan", "validation", "shard", "combine", "record"],
+        "if": _expression("always()"),
+        "env": {
+            "CI_JOB_CLASS": "aggregate",
+            "CI_SOURCE_SCOPE": "required-job-results",
+            "PLAN_RESULT": _expression("needs.plan.result"),
+            "VALIDATION_RESULT": _expression("needs.validation.result"),
+            "SHARD_RESULT": _expression("needs.shard.result"),
+            "COMBINE_RESULT": _expression("needs.combine.result"),
+            "RECORD_RESULT": _expression("needs.record.result"),
+            "RECORD_REQUIRED": _expression(_MAIN_PUSH),
+        },
+        "steps": [HARDEN_STEP, {"name": "Require every real result", "run": _GATE_COMMAND}],
+    },
+}
+
+
+@dataclass(frozen=True)
+class WorkflowIssue:
+    """Locate a controlled workflow-policy diagnostic.
+
+    Parameters
+    ----------
+    path : str
+        Fixed repository-relative input name.
+    code : str
+        Authored diagnostic identifier.
+    exit_code : int
+        Refusal (2), unavailable input (3), or invalid invocation (4).
+    """
+
+    path: str
+    code: str
+    exit_code: int = 2
+
+
+@dataclass(frozen=True)
+class WorkflowReport:
+    """Retain all structural and selected-source workflow diagnoses.
+
+    Parameters
+    ----------
+    reasons : tuple of WorkflowIssue
+        Every observed diagnosis, without received content or absolute paths.
+    """
+
+    reasons: tuple[WorkflowIssue, ...]
+
+    @property
+    def exit_code(self) -> int:
+        """Return configuration, unavailable input, refusal, then success precedence."""
+        return max((x.exit_code for x in self.reasons), default=0)
+
+    def as_dict(self) -> dict[str, object]:
+        """Return the named workflow-policy report without an execution verdict."""
+        return {
+            "gate": "workflow_policy",
+            "scope": SCOPE,
+            "status": {0: "pass", 2: "refused", 3: "unavailable", 4: "invalid"}[self.exit_code],
+            "reasons": [{"path": x.path, "code": x.code} for x in self.reasons],
+        }
+
+
+def _action_valid(action: str, inputs: object) -> bool:
+    if not isinstance(inputs, dict):
+        return False
+    if action == HARDEN_RUNNER:
+        return inputs == HARDEN_INPUTS
+    if action == DEPENDENCY_REVIEW:
+        return inputs == DEPENDENCY_REVIEW_INPUTS
+    if action == CHECKOUT:
+        return inputs == {"persist-credentials": False, "fetch-depth": 0}
+    if action == SETUP_UV:
+        return inputs == SETUP_UV_INPUTS
+    if action == CODEQL_INIT:
+        return inputs == {
+            "languages": "python",
+            "build-mode": "none",
+            "tools": ".tool-cache/codeql/bundle.tar.gz",
+            "config": "paths:\n  - src\n  - tools\n  - tests",
+            "ram": 4096,
+            "threads": 2,
+        }
+    if action == CODEQL_ANALYZE:
+        return inputs == {
+            "upload": "never",
+            "upload-database": False,
+            "output": ".tool-cache/reports/codeql",
+            "skip-queries": False,
+            "ram": 4096,
+            "threads": 2,
+        }
+    return False
+
+
+def check_publication_workflow(name: str, value: dict[object, object]) -> list[WorkflowIssue]:
+    """Inspect the top level of the one publication workflow.
+
+    Publishing a Scorecard result needs an identity token, and the Scorecard
+    service accepts a publishing workflow only without top-level environment
+    variables or defaults and without workflow-level write permissions. This
+    workflow is therefore held to its exact fields, triggers and empty
+    top-level authority instead of the read-only workflow contract.
+
+    Parameters
+    ----------
+    name : str
+        Trusted repository-relative workflow name.
+    value : dict
+        Received YAML workflow object.
+
+    Returns
+    -------
+    list of WorkflowIssue
+        Every observed top-level violation.
+    """
+    reasons: list[WorkflowIssue] = []
+    if set(value) != {"name", "on", "permissions", "jobs"}:
+        reasons.append(WorkflowIssue(name, "publication_workflow_fields_not_selected"))
+    if value.get("on") != PUBLICATION_TRIGGERS:
+        reasons.append(WorkflowIssue(name, "publication_triggers_not_selected"))
+    if value.get("permissions") != {}:
+        reasons.append(WorkflowIssue(name, "workflow_permissions_not_empty"))
+    return reasons
+
+
+def _publication_job_issues(name: str, job: dict[object, object]) -> list[WorkflowIssue]:
+    """Hold the publication job, the only one with an identity token, to its exact shape."""
+    reasons: list[WorkflowIssue] = []
+    if set(job) != {"name", "runs-on", "timeout-minutes", "if", "permissions", "steps"}:
+        reasons.append(WorkflowIssue(name, "publication_job_fields_not_selected"))
+    timeout = job.get("timeout-minutes")
+    if type(timeout) is not int or not 1 <= timeout <= 30:
+        reasons.append(WorkflowIssue(name, "job_timeout_unbounded"))
+    if job.get("runs-on") != "ubuntu-24.04":
+        reasons.append(WorkflowIssue(name, "runner_not_selected"))
+    if job.get("permissions") != {"contents": "read", "id-token": "write"}:
+        reasons.append(WorkflowIssue(name, "publication_permissions_not_selected"))
+    if job.get("if") != PUBLICATION_SCOPE:
+        reasons.append(WorkflowIssue(name, "publication_scope_changed"))
+    if job.get("steps") != PUBLICATION_STEPS:
+        reasons.append(WorkflowIssue(name, "publication_steps_not_selected"))
+    return reasons
+
+
+def check_ci_jobs(name: str, jobs: dict[str, object]) -> list[WorkflowIssue]:
+    """Hold every job of the sharded correctness workflow to its exact contract.
+
+    The correctness workflow plans the test shards, runs the repository checks
+    beside them, combines and verifies their evidence, records their durations
+    from main and aggregates every result. Each job is compared with its exact
+    selected definition, so any changed field, step, input, needs, condition or
+    matrix refuses.
+
+    Parameters
+    ----------
+    name : str
+        Trusted repository-relative workflow name.
+    jobs : dict
+        Received YAML jobs object.
+
+    Returns
+    -------
+    list of WorkflowIssue
+        One located reason per job that differs from its contract.
+    """
+    return [
+        WorkflowIssue(name, job_id + "_job_contract_changed")
+        for job_id, job in CI_JOBS.items()
+        if jobs.get(job_id) != job
+    ]
+
+
+def check_job_policy(name: str, job: object) -> list[WorkflowIssue]:
+    """Inspect one complete job against its selected role and bounded operations.
+
+    Parameters
+    ----------
+    name : str
+        Trusted repository-relative required workflow name.
+    job : object
+        Received YAML job object of one of the seven workflows other than the
+        correctness workflow, whose jobs have their exact contract.
+
+    Returns
+    -------
+    list of WorkflowIssue
+        Every observed job/step/source-policy violation.
+    """
+    if name not in {".github/workflows/" + filename for filename in ROLES if filename != "ci.yml"}:
+        return [WorkflowIssue("workflow_policy", "workflow_name_not_selected")]
+    reasons: list[WorkflowIssue] = []
+    if not isinstance(job, dict):
+        return [WorkflowIssue(name, "job_not_object")]
+    if ROLES[Path(name).name] == "publication":
+        return _publication_job_issues(name, job)
+    allowed_job_keys = {
+        "name",
+        "runs-on",
+        "timeout-minutes",
+        "env",
+        "steps",
+        "permissions",
+        "continue-on-error",
+        "strategy",
+        "if",
+        "needs",
+    }
+    if set(job) - allowed_job_keys:
+        reasons.append(WorkflowIssue(name, "job_fields_not_selected"))
+    env = job.get("env")
+    expected_env_keys = {"CI_JOB_CLASS", "CI_SOURCE_SCOPE"}
+    if not isinstance(env, dict) or set(env) != expected_env_keys:
+        reasons.append(WorkflowIssue(name, "job_environment_not_selected"))
+    role = ROLES[Path(name).name]
+    if (
+        not isinstance(env, dict)
+        or env.get("CI_JOB_CLASS") != role
+        or env.get("CI_SOURCE_SCOPE") != "maintained-python-and-repository"
+    ):
+        reasons.append(WorkflowIssue(name, "job_scope_unclassified"))
+    timeout = job.get("timeout-minutes")
+    if type(timeout) is not int or not 1 <= timeout <= 30:
+        reasons.append(WorkflowIssue(name, "job_timeout_unbounded"))
+    if job.get("runs-on") != "ubuntu-24.04":
+        reasons.append(WorkflowIssue(name, "runner_not_selected"))
+    if "permissions" in job and job["permissions"] != {"contents": "read"}:
+        reasons.append(WorkflowIssue(name, "job_permissions_not_read_only"))
+    if job.get("continue-on-error", False) is not False:
+        reasons.append(WorkflowIssue(name, "job_failure_hidden"))
+    if "strategy" in job:
+        strategy = job["strategy"]
+        if not isinstance(strategy, dict) or strategy.get("fail-fast") is not False:
+            reasons.append(WorkflowIssue(name, "matrix_cancels_evidence"))
+        if strategy != {"fail-fast": False, "matrix": {"python-version": ["3.13.16"]}}:
+            reasons.append(WorkflowIssue(name, "matrix_not_selected"))
+    steps = job.get("steps")
+    if not isinstance(steps, list) or not steps or len(steps) > 20:
+        return [*reasons, WorkflowIssue(name, "steps_not_selected")]
+    actions: list[str] = []
+    operations: list[tuple[str, str]] = []
+    runs: list[str] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            reasons.append(WorkflowIssue(name, "step_not_object"))
+            continue
+        if set(step) - {"name", "id", "uses", "with", "run", "env", "shell"}:
+            reasons.append(WorkflowIssue(name, "step_fields_not_selected"))
+        if "shell" in step and step["shell"] != "bash":
+            reasons.append(WorkflowIssue(name, "step_shell_not_selected"))
+        if any(key in step for key in ("if", "continue-on-error")):
+            reasons.append(WorkflowIssue(name, "step_can_skip_required_work"))
+        action = step.get("uses")
+        command = step.get("run")
+        if isinstance(action, str) and command is None:
+            actions.append(action)
+            operations.append(("uses", action))
+            if "env" in step:
+                reasons.append(WorkflowIssue(name, "action_environment_not_selected"))
+            elif not _action_valid(action, step.get("with")):
+                reasons.append(WorkflowIssue(name, "action_or_inputs_not_selected"))
+        elif isinstance(command, str) and action is None:
+            runs.append(command)
+            operations.append(("run", command))
+            if step.get("env") is not None or "with" in step:
+                reasons.append(WorkflowIssue(name, "command_environment_not_selected"))
+        else:
+            reasons.append(WorkflowIssue(name, "step_operation_ambiguous"))
+    if operations != APPROVED_OPERATIONS[Path(name).name]:
+        reasons.append(WorkflowIssue(name, "operation_sequence_not_selected"))
+    required = {
+        "pre-commit.yml": {"make hook-check", "make native-tools"},
+        "docs.yml": {"make native-tools", "make links", "make accessibility"},
+        "security-audit.yml": {"make source-audit", "make native-tools"},
+        "sbom.yml": {"make sbom", "make native-tools"},
+        "codeql.yml": set(),
+        "dependency-review.yml": set(),
+    }[Path(name).name]
+    if CHECKOUT not in actions or not required.issubset(runs):
+        reasons.append(WorkflowIssue(name, "required_surface_omitted"))
+    if Path(name).name == "codeql.yml" and (
+        CODEQL_INIT not in actions or CODEQL_ANALYZE not in actions
+    ):
+        reasons.append(WorkflowIssue(name, "codeql_analysis_omitted"))
+    if "if" in job:
+        reasons.append(WorkflowIssue(name, "required_job_can_skip"))
+    return reasons

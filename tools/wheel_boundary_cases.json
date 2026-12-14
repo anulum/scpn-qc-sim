@@ -1,0 +1,123 @@
+{
+  "cases": [
+    {
+      "argv": [
+        "scpn-qc-sim",
+        "thermal-line",
+        "predict",
+        "--frequency-hz",
+        "5e9",
+        "--source-k",
+        "300",
+        "--stage",
+        "fourK",
+        "4",
+        "20",
+        "--stage",
+        "mxc",
+        "0.02",
+        "20"
+      ],
+      "exit": 0,
+      "files": {},
+      "name": "predict-two-stages",
+      "report": {
+        "evidence": "simulated",
+        "frequency_hz": 5000000000.0,
+        "profile": "passive-line.v1",
+        "source_k": 300.0
+      }
+    },
+    {
+      "argv": [
+        "scpn-qc-sim",
+        "thermal-line",
+        "predict",
+        "--frequency-hz",
+        "1e6",
+        "--source-k",
+        "0"
+      ],
+      "exit": 0,
+      "files": {},
+      "name": "predict-vacuum-source",
+      "report": {
+        "chip_occupation": 0.0,
+        "evidence": "simulated",
+        "profile": "passive-line.v1",
+        "source_occupation": 0.0,
+        "stages": []
+      }
+    },
+    {
+      "argv": [
+        "scpn-qc-sim",
+        "thermal-line",
+        "predict",
+        "--frequency-hz",
+        "1e12",
+        "--source-k",
+        "0",
+        "--stage",
+        "A",
+        "0",
+        "200"
+      ],
+      "exit": 0,
+      "files": {},
+      "name": "predict-cold-attenuator",
+      "report": {
+        "chip_occupation": 0.0,
+        "stages": [
+          {
+            "occupation": 0.0,
+            "power_loss_db": 200.0,
+            "stage": "A",
+            "temperature_k": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "argv": [
+        "scpn-qc-sim"
+      ],
+      "exit": 4,
+      "files": {},
+      "name": "invalid-invocation",
+      "report": {
+        "code": "invalid_arguments",
+        "status": "invalid_invocation"
+      }
+    },
+    {
+      "argv": [
+        "scpn-qc-sim",
+        "evolve",
+        "model"
+      ],
+      "exit": 4,
+      "files": {},
+      "name": "unknown-group",
+      "report": {
+        "code": "invalid_arguments",
+        "status": "invalid_invocation"
+      }
+    },
+    {
+      "argv": [
+        "scpn-qc-sim",
+        "thermal-line",
+        "evolve",
+        "x"
+      ],
+      "exit": 4,
+      "files": {},
+      "name": "other-action",
+      "report": {
+        "code": "invalid_arguments",
+        "status": "invalid_invocation"
+      }
+    }
+  ]
+}

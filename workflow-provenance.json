@@ -1,0 +1,206 @@
+{
+  "repository_name": "SCPN-QC-SIM",
+  "lifecycle": "public_repository",
+  "scope": "workflow-source-selection",
+  "source_actions": [
+    {
+      "repo": "actions/dependency-review-action",
+      "selected_tag": "v5.0.1",
+      "commit": "bbc44d14a204704ccc493733616cd1e93a0321ec",
+      "action_path": "action.yml",
+      "action_sha256": "582ebeb27ae108f3d8786b5f7b29ddebc5bee3a5446e7ef2b94a3ac984cf587b",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "MIT",
+        "sha256": "399ebcd5cf53d2ba8f32e8d7c7aa77a64b959734f662c533f30b0e75d76012a1",
+        "bytes": 1095
+      },
+      "source_url": "https://github.com/actions/dependency-review-action/tree/bbc44d14a204704ccc493733616cd1e93a0321ec",
+      "action_bytes": 4683
+    },
+    {
+      "repo": "step-security/harden-runner",
+      "selected_tag": "v2.24.0",
+      "commit": "a0aec960f8e7f7f2a0335a089fb53d28a4bedeab",
+      "action_path": "action.yml",
+      "action_sha256": "cb34e89731ca610095cc85754e61531a7117e1c6cb783291bcec0c8848e6ac61",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "Apache-2.0",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "source_url": "https://github.com/step-security/harden-runner/tree/a0aec960f8e7f7f2a0335a089fb53d28a4bedeab",
+      "action_bytes": 4051
+    },
+    {
+      "repo": "actions/checkout",
+      "selected_tag": "v7.0.1",
+      "commit": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "action_path": "action.yml",
+      "action_sha256": "d59219cb79590abdb877deaa14e3b65a00c05318bf5a6f3b989b9162b5d08c35",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "MIT",
+        "sha256": "3e855ffa704114a51628ef8f0bf3aeb41728adf9d9070e263bf58aa5640b0eb5",
+        "bytes": 1097
+      },
+      "source_url": "https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "action_bytes": 5144
+    },
+    {
+      "repo": "astral-sh/setup-uv",
+      "selected_tag": "v10.4.2",
+      "commit": "36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+      "action_path": "action.yml",
+      "action_sha256": "7f1f55cc9f6051584ac028fa01e8ca9d8d043fe8bab5b12ace244edb334a7f7f",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "MIT",
+        "sha256": "933c6b13611b145de8fc8016281b2733e4a38c66f431de5bf48ed89b42af164b",
+        "bytes": 1083
+      },
+      "source_url": "https://github.com/astral-sh/setup-uv/tree/36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+      "action_bytes": 5107
+    },
+    {
+      "repo": "github/codeql-action",
+      "selected_tag": "v4.39.6",
+      "annotated_tag": "ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e",
+      "commit": "819595899d1cfe1cc8699600736abce75d59edb3",
+      "action_path": "init/action.yml",
+      "action_sha256": "1736c835aa095a368d943eeb451dfa01e841ef411490171668b13de57bfb6820",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "MIT",
+        "sha256": "3243761cbac07e6d169a5a2f4e7c25cc544da85248e735df74c3672e055cc87b",
+        "bytes": 1063
+      },
+      "source_url": "https://github.com/github/codeql-action/tree/819595899d1cfe1cc8699600736abce75d59edb3",
+      "action_bytes": 8911
+    },
+    {
+      "repo": "ossf/scorecard-action",
+      "selected_tag": "v2.6.0",
+      "annotated_tag": "56eaeac26fc540dfface1f07f79b9426f1956b4d",
+      "commit": "23f22cd43608bae7a1f1fa2603d7314dee9538a5",
+      "action_path": "action.yaml",
+      "action_bytes": 2472,
+      "action_sha256": "af98273567181f22805d571327da68cde1a1b3123daf2de9c60ba9cb4d500f4a",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "Apache-2.0",
+        "bytes": 11356,
+        "sha256": "146e65261c0431842c628d0274edaf3055cafc8d9b10d68250636f213ad4a171"
+      },
+      "source_url": "https://github.com/ossf/scorecard-action/tree/23f22cd43608bae7a1f1fa2603d7314dee9538a5",
+      "transitive_image_tag": "ghcr.io/ossf/scorecard-action:v2.6.0",
+      "transitive_image_digest_qualified": false,
+      "transitive_image_observation": {
+        "linux_amd64_digest": "sha256:7a62770a1e88f3bcaed20cbf9a57206c6531eb77653e415ca3c3c6e8d140877b",
+        "config_digest": "sha256:c9784515bdbb9647e0f883e81827b87e9c3eb0411295ad1153a06ccb13888635",
+        "source_revision_label_matches": true,
+        "layers_downloaded": false,
+        "image_executed": false,
+        "enforced_by_runner": false
+      }
+    },
+    {
+      "repo": "actions/cache/restore",
+      "selected_tag": "v6.1.0",
+      "commit": "55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "action_path": "restore/action.yml",
+      "action_sha256": "bb552a94cec165255080b7e13fe3d2051c6c79e321e99435b5859dc7de5e9057",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "MIT",
+        "sha256": "7d070f6b64d9bcc530fe99cc21eaaa4b3c364e0b2d367d7735671fa202a03b32",
+        "bytes": 1096
+      },
+      "source_url": "https://github.com/actions/cache/tree/55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "action_bytes": 1589
+    },
+    {
+      "repo": "actions/cache/save",
+      "selected_tag": "v6.1.0",
+      "commit": "55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "action_path": "save/action.yml",
+      "action_sha256": "5da400e1a7551cee617339fd1a5281483d71e6c56d86dd117fbd354f047308ec",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "MIT",
+        "sha256": "7d070f6b64d9bcc530fe99cc21eaaa4b3c364e0b2d367d7735671fa202a03b32",
+        "bytes": 1096
+      },
+      "source_url": "https://github.com/actions/cache/tree/55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "action_bytes": 776
+    },
+    {
+      "repo": "actions/upload-artifact",
+      "selected_tag": "v7.0.2",
+      "commit": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+      "action_path": "action.yml",
+      "action_sha256": "c5979822866a72362e609844b6ebe77d4b7e759af68cc1c2c425dcf51481fab4",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "MIT",
+        "sha256": "3e855ffa704114a51628ef8f0bf3aeb41728adf9d9070e263bf58aa5640b0eb5",
+        "bytes": 1097
+      },
+      "source_url": "https://github.com/actions/upload-artifact/tree/cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+      "action_bytes": 3603
+    },
+    {
+      "repo": "actions/download-artifact",
+      "selected_tag": "v8.0.2",
+      "commit": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
+      "action_path": "action.yml",
+      "action_sha256": "e98559b7a31ba31be4709f20d22102dc2737fa630f69a339eb89981151e505fe",
+      "licence": {
+        "path": "LICENSE",
+        "spdx_id": "MIT",
+        "sha256": "3e855ffa704114a51628ef8f0bf3aeb41728adf9d9070e263bf58aa5640b0eb5",
+        "bytes": 1097
+      },
+      "source_url": "https://github.com/actions/download-artifact/tree/9000827ccba6bdab643e8b6fd33ac0654aef8333",
+      "action_bytes": 2635
+    }
+  ],
+  "codeql_bundle": {
+    "version": "2.27.6",
+    "archive": "codeql-bundle-linux64.tar.gz",
+    "bytes": 696152722,
+    "github_release_digest": "sha256:89824352b54c92eaff54dfcd27cfada6cb579a4c09d6668eba01a32d5a63745d",
+    "archive_downloaded_or_executed": false
+  },
+  "uv_archive": {
+    "version": "0.13.14",
+    "bytes": 17687260,
+    "github_release_digest": "sha256:7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595"
+  },
+  "python_manifest": {
+    "source": "https://github.com/astral-sh/uv/blob/4cfccfead462cb297673f397d565449fd187d2e2/crates/uv-python-managed/download-metadata.json",
+    "bytes": 3841164,
+    "sha256": "ceb01bdf95116b8d160e49e7ca9b59b15c3d814c0f4366a1d0896a3d9f6f0418",
+    "selected_python": "3.13.16",
+    "selected_linux_x86_64_sha256": "d0080766b6b74aeb81e1949ef0d9a20e6c17f7b160fb295a69b936ccb17660be"
+  },
+  "residuals": [
+    "Hosted ubuntu-24.04 image and runner service are maintained externally; no hosted run is qualified.",
+    "Official setup-uv action uses service/cache resolution; exact release checksum and package locks remain mandatory.",
+    "CodeQL service settings and real hosted executions remain unqualified.",
+    "The Scorecard publication job pins ossf/scorecard-action by commit; that action runs its image by the tag v2.6.0, so the image digest observed at selection is recorded but not enforced by the runner. The Scorecard service's acceptance of a published result is not qualified.",
+    "Local CPython 3.13.16 uses the separately recorded original source observation. Updated uv selects a newer standalone build of that same version for a fresh bootstrap; neither runtime byte equivalence nor hosted execution is qualified.",
+    "The artifact and cache services that carry the shard plan, the check report, the shard reports and the timing record are maintained externally. The combine job verifies the evidence it receives; a timing-cache miss changes only the shard plan, never which tests run."
+  ],
+  "workflow_definitions_prepared": true,
+  "complete_pipeline_wiring_qualified": false,
+  "hosted_run_qualified": false,
+  "local_python_source_observation": {
+    "source": "https://github.com/astral-sh/uv/blob/0.12.22/crates/uv-python/download-metadata.json",
+    "bytes": 3333232,
+    "sha256": "264e857a56e5f057f313c5ca49714706ab06142941ffd90cca1062c678d3288a",
+    "selected_python": "3.13.16",
+    "selected_linux_x86_64_sha256": "ffcb50e716789d1a6e1db5e745d4d194ac8ed9b015ccf5eabcaccb179a25e4a8"
+  }
+}

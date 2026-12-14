@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — local Semgrep rules
+rules:
+  - id: no-shell-true
+    languages: [python]
+    severity: ERROR
+    message: A subprocess must not run through a shell.
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+  - id: no-eval-or-exec
+    languages: [python]
+    severity: ERROR
+    message: Evaluating or executing constructed code is refused.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: no-unsafe-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: Load YAML with a safe loader.
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+  - id: no-pickle
+    languages: [python]
+    severity: ERROR
+    message: Pickle executes code on load.
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+  - id: no-insecure-temp-name
+    languages: [python]
+    severity: ERROR
+    message: tempfile.mktemp races; create the file atomically.
+    pattern: tempfile.mktemp(...)
+  - id: no-os-system
+    languages: [python]
+    severity: ERROR
+    message: os.system runs through a shell.
+    pattern: os.system(...)

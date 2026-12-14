@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — repository identity and validation foundation
+
+[build-system]
+requires = ["poetry-core==2.5.0"]
+build-backend = "poetry.core.masonry.api"
+
+[project]
+name = "scpn-qc-sim"
+version = "0.1.0.dev0"
+description = "Reference simulation for quantum computing; first capability: thermal photon occupation of a matched passive microwave line."
+requires-python = ">=3.13.16,<3.14"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSES/AGPL-3.0-or-later.txt"]
+authors = [{ name = "Miroslav Šotek", email = "protoscience@anulum.li" }]
+dependencies = []
+
+[project.scripts]
+scpn-qc-sim = "scpn_qc_sim.command:main"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+exclude = [
+    ".git",
+    ".venv",
+    "node_modules",
+    "target",
+    ".tool-cache",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "__pycache__",
+]
+src = ["src", "tools", "tests"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.typos.default.extend-words]
+certifi = "certifi"
+
+[tool.typos.files]
+extend-exclude = ["*.png", "*.jpg", "*.svg", "LICENSE", "LICENSES/"]
+
+[tool.pymarkdown]
+plugins.md013.enabled = false
+plugins.md041.enabled = false
+plugins.md033.allowed_elements = "!--,a,br,em,img,p,strong,sub,sup"
+
+[tool.tomlsort]
+no_sort_tables = true
+spaces_indent_inline_array = 4
+trailing_comma_inline_array = true
+
+[tool.towncrier]
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## [{version}] - {project_date}"
+issue_format = ""
+ignore = ["README.md"]
+
+[[tool.towncrier.type]]
+directory = "added"
+name = "Added"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "changed"
+name = "Changed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fixed"
+name = "Fixed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "removed"
+name = "Removed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "security"
+name = "Security"
+showcontent = true
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+mypy_path = "src:tools"
+explicit_package_bases = true
+files = ["src", "tools", "tests"]
+cache_dir = ".tool-cache/mypy"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tools"]
+addopts = "--strict-config --strict-markers"
+filterwarnings = ["error::pytest.PytestConfigWarning"]
+
+[tool.coverage.run]
+branch = true
+source = ["src", "tools", "tests"]
+parallel = true
+sigterm = true
+data_file = ".tool-cache/coverage/data"
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+precision = 2

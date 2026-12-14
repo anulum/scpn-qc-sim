@@ -1,0 +1,37 @@
+{
+  "capabilities": [
+    {
+      "capability_id": "thermal-line",
+      "evidence": {
+        "coverage_scope": "src/scpn_qc_sim",
+        "test_modules": [
+          "tests/test_command.py",
+          "tests/test_thermal_line.py"
+        ],
+        "validation_anchor": "thermal-line"
+      },
+      "maturity": "computational_prototype",
+      "module": "scpn_qc_sim.thermal_line",
+      "public_entry_points": [
+        "LineResult",
+        "StageResult",
+        "main",
+        "predict_occupation"
+      ],
+      "schema_ids_qualified": [
+        "scpn_qc_sim.passive_line_prediction.v1"
+      ]
+    }
+  ],
+  "claims": [],
+  "evidence_maturity": "computational_prototype",
+  "lifecycle": "public_repository",
+  "qualified_owned_schema_ids": [
+    "scpn_qc_sim.passive_line_prediction.v1"
+  ],
+  "repository_name": "SCPN-QC-SIM",
+  "source_metadata": {
+    "path": "repository-domain.json",
+    "sha256": "e182b1aea45e4d13b001bb348f7d0c547e0e56f1961fed2a33eafe5d1f67b9e6"
+  }
+}

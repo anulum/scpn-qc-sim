@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — security insights
+header:
+  schema-version: 2.2.0
+  last-updated: '2026-12-08'
+  last-reviewed: '2026-12-08'
+  url: https://github.com/anulum/scpn-qc-sim/blob/main/SECURITY-INSIGHTS.yml
+project:
+  name: SCPN QC Sim
+  homepage: https://anulum.li/
+  administrators:
+  - name: Miroslav Šotek
+    affiliation: ANULUM
+    email: protoscience@anulum.li
+    primary: true
+  repositories:
+  - name: SCPN-QC-SIM
+    url: https://github.com/anulum/scpn-qc-sim
+    comment: Repository foundation with a first computational prototype; it has no released runtime.
+  vulnerability-reporting:
+    reports-accepted: true
+    bug-bounty-available: false
+    contact:
+      name: Miroslav Šotek
+      email: protoscience@anulum.li
+      primary: true
+    policy: https://github.com/anulum/scpn-qc-sim/blob/main/SECURITY.md
+repository:
+  url: https://github.com/anulum/scpn-qc-sim
+  status: concept
+  accepts-change-request: false
+  accepts-automated-change-request: true
+  core-team:
+  - name: Miroslav Šotek
+    affiliation: ANULUM
+    email: protoscience@anulum.li
+    primary: true
+  license:
+    url: https://github.com/anulum/scpn-qc-sim/blob/main/LICENSE
+    expression: AGPL-3.0-or-later
+  documentation:
+    contributing-guide: https://github.com/anulum/scpn-qc-sim/blob/main/CONTRIBUTING.md
+    governance: https://github.com/anulum/scpn-qc-sim/blob/main/GOVERNANCE.md
+    security-policy: https://github.com/anulum/scpn-qc-sim/blob/main/SECURITY.md
+  security:
+    assessments:
+      self:
+        comment: No self-assessment has been completed.
+    tools:
+    - name: CodeQL
+      type: SAST
+      rulesets:
+      - default
+      integration:
+        adhoc: true
+        ci: true
+        release: false
+      results: {}
+    - name: Bandit
+      type: SAST
+      rulesets:
+      - default
+      integration:
+        adhoc: true
+        ci: true
+        release: false
+      results: {}
+    - name: Semgrep
+      type: SAST
+      rulesets:
+      - local rules in .semgrep.yml
+      integration:
+        adhoc: true
+        ci: true
+        release: false
+      results: {}
+    - name: Gitleaks
+      type: secret
+      rulesets:
+      - default
+      integration:
+        adhoc: true
+        ci: true
+        release: false
+      results: {}
+    - name: pip-audit
+      type: SCA
+      rulesets:
+      - default
+      integration:
+        adhoc: true
+        ci: true
+        release: false
+      results: {}
+    - name: OSV-Scanner
+      type: SCA
+      rulesets:
+      - default
+      integration:
+        adhoc: true
+        ci: true
+        release: false
+      results: {}
+    - name: zizmor
+      type: other
+      rulesets:
+      - default
+      integration:
+        adhoc: true
+        ci: true
+        release: false
+      results: {}

@@ -1,0 +1,76 @@
+{
+  "$id": "scpn_qc_sim.passive_line_prediction.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The passive-line.v1 prediction written by scpn_qc_sim.thermal_line: the mean thermal photon occupation after each stage of a matched passive single-mode line at one frequency, with the assumed inputs. Rules beyond this schema, enforced by the model: stage identifiers are unique; every number is finite; each stage transmits the fraction 10^(-loss/10) of the incoming occupation and adds the remainder times the equilibrium occupation of its bath; chip_occupation is the occupation after the last stage, or the source occupation when there is none. The evidence class is always simulated.",
+  "properties": {
+    "chip_occupation": {
+      "minimum": 0,
+      "type": "number"
+    },
+    "evidence": {
+      "const": "simulated"
+    },
+    "frequency_hz": {
+      "maximum": 1000000000000.0,
+      "minimum": 1000000.0,
+      "type": "number"
+    },
+    "profile": {
+      "const": "passive-line.v1"
+    },
+    "source_k": {
+      "maximum": 400,
+      "minimum": 0,
+      "type": "number"
+    },
+    "source_occupation": {
+      "minimum": 0,
+      "type": "number"
+    },
+    "stages": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "occupation": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "power_loss_db": {
+            "maximum": 200,
+            "minimum": 0,
+            "type": "number"
+          },
+          "stage": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$",
+            "type": "string"
+          },
+          "temperature_k": {
+            "maximum": 400,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "occupation",
+          "power_loss_db",
+          "stage",
+          "temperature_k"
+        ],
+        "type": "object"
+      },
+      "maxItems": 64,
+      "type": "array"
+    }
+  },
+  "required": [
+    "chip_occupation",
+    "evidence",
+    "frequency_hz",
+    "profile",
+    "source_k",
+    "source_occupation",
+    "stages"
+  ],
+  "type": "object"
+}

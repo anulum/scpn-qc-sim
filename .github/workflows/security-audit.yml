@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — bounded repository workflows
+
+name: Source and dependency analysis
+'on':
+  push: {}
+  pull_request: {}
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  UV_LINK_MODE: hardlink
+  UV_CACHE_DIR: ${{ github.workspace }}/.tool-cache/uv-cache
+  TMPDIR: ${{ github.workspace }}/.tool-cache/tmp
+  PRE_COMMIT_HOME: ${{ github.workspace }}/.tool-cache/pre-commit
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  validation:
+    name: Source and dependency analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI_JOB_CLASS: audit
+      CI_SOURCE_SCOPE: maintained-python-and-repository
+    steps:
+    - name: Harden the runner and record its egress
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        egress-policy: audit
+    - name: Read the exact source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Prepare local cache directories
+      run: mkdir -p .tool-cache/tmp .tool-cache/uv-cache .tool-cache/pre-commit .tool-cache/reports
+    - name: Select the verified uv release
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      with:
+        version: 0.13.14
+        checksum: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
+        python-version: 3.13.16
+        python-arch: x86_64
+        enable-cache: true
+        save-cache: false
+        cache-local-path: .tool-cache/uv-cache
+        cache-dependency-glob: |-
+          requirements-dev.txt
+          requirements-rejection.txt
+          pyproject.toml
+        download-from-astral-mirror: false
+    - name: Create the actual tooling environment
+      run: |-
+        uv venv --python 3.13.16 .venv
+        uv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt
+    - name: Verify native executable identities
+      run: make native-tools
+    - name: Audit the actual locked source graph
+      run: make source-audit

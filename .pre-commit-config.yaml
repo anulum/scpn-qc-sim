@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — local repository metadata validation
+
+minimum_pre_commit_version: "4.6.2"
+fail_fast: false
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: Python lint and native docstrings
+        entry: .venv/bin/ruff check
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: Python formatting
+        entry: .venv/bin/ruff format --check
+        language: system
+        types: [python]
+      - id: mypy
+        name: Strict types for maintained tooling and tests
+        entry: .venv/bin/mypy --strict src tools tests
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: repository-metadata
+        name: Source-selected repository metadata
+        entry: .venv/bin/python tools/check_repository_metadata.py --root . --json
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: source-provenance
+        name: Native source headers and exact JSON attribution
+        entry: .venv/bin/python tools/check_source_provenance.py --root . --json
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: workflow-policy
+        name: Source-selected workflow policy
+        entry: .venv/bin/python tools/check_workflow_policy.py --root . --json
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: repository-inventory
+        name: Actual initial repository tree and index
+        entry: .venv/bin/python tools/check_repository_inventory.py --root . --mode verify --json
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: dependency-alignment
+        name: Selected tooling inputs and actual installed metadata
+        entry: .venv/bin/python tools/check_dependency_alignment.py --root . --json
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: native-tools
+        name: Selected native file identity
+        entry: .venv/bin/python tools/bootstrap_native_tools.py --root . --json
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: reuse
+        name: Native source licence and attribution
+        entry: .venv/bin/reuse --no-multiprocessing lint
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: docs
+        name: Strict documentation, native API rendering and internal links
+        entry: make links
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: bandit
+        name: Native maintained-tool source inspection
+        entry: .venv/bin/bandit -r src tools -q
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: conventional-subject
+        name: Conventional commit subject
+        entry: .venv/bin/python tools/check_commit_subject.py
+        language: system
+        stages: [commit-msg]
+        args: ['--pattern', '^(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|security|style|test)(?:\([a-z0-9._/-]+\))?!?: \S']
+      - id: gitleaks
+        name: Native staged-source secret inspection
+        entry: .tool-cache/native/bin/gitleaks git --pre-commit --staged --no-banner --redact --ignore-gitleaks-allow --gitleaks-ignore-path /dev/null --timeout 30
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: typos
+        name: Source spelling
+        entry: .venv/bin/typos --force-exclude
+        language: system
+        types: [text]
+      - id: yamllint
+        name: YAML structure and style
+        entry: .venv/bin/yamllint --strict
+        language: system
+        types: [yaml]
+      - id: pymarkdown
+        name: Markdown structure
+        entry: .venv/bin/pymarkdown scan
+        language: system
+        types: [markdown]
+      - id: vale
+        name: Prose style
+        entry: .tool-cache/native/bin/vale --config .vale.ini --no-wrap
+        language: system
+        types: [markdown]
+      - id: toml-sort
+        name: TOML formatting
+        entry: .venv/bin/toml-sort --check
+        language: system
+        types: [toml]

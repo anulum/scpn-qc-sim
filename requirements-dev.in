@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — validation toolchain
+
+
+# Development-only tools: static quality, real CLI tests, strict rendering,
+# licensing, dependency security and source inventories. No domain dependencies.
+bandit==1.9.4
+coverage==7.18.0
+cyclonedx-bom==9.0.2
+jsonschema==4.26.0
+markdown==3.11.4
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+mkdocstrings-python==2.0.11
+mypy==2.4.1
+packaging==26.4
+pip-audit==2.10.1
+playwright==1.66.0
+pre-commit==4.7.0
+pymarkdownlnt==0.9.42
+pytest==9.2.0
+pytest-cov==7.1.0
+PyYAML==6.0.4
+reuse==6.3.0
+ruff==0.17.7
+toml-sort==0.26.0
+towncrier==26.9.0
+types-jsonschema==4.26.0.20261006
+types-Markdown==3.11.4.20261206
+types-PyYAML==6.0.12.20261206
+typos==1.53.0
+uv==0.13.14
+yamllint==1.38.0
+zizmor==1.33.1
+
+# Required verified-source wheel builder for REUSE on Python 3.13.
+poetry-core==2.5.0
+
+# Parallel execution for the real public-boundary test suite.
+pytest-xdist==3.8.0

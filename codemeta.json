@@ -1,0 +1,33 @@
+{
+  "@context": "https://w3id.org/codemeta/3.0",
+  "author": [
+    {
+      "affiliation": {
+        "name": "ANULUM",
+        "type": "Organization"
+      },
+      "email": "protoscience@anulum.li",
+      "familyName": "Šotek",
+      "givenName": "Miroslav",
+      "id": "https://orcid.org/0009-0009-3560-0851",
+      "type": "Person"
+    }
+  ],
+  "codeRepository": "https://github.com/anulum/scpn-qc-sim",
+  "description": "Repository validation tooling, design and a first computational prototype (a closed-form model of thermal photon occupation in a matched passive microwave line) for a quantum simulation package: closed and open dynamics, oscillator–spin mappings, quantum trajectories, reference solvers and closed-form reference models. No dynamics solver is provided.",
+  "developmentStatus": "https://www.repostatus.org/#concept",
+  "issueTracker": "https://github.com/anulum/scpn-qc-sim/issues",
+  "keywords": [
+    "quantum simulation",
+    "open quantum systems",
+    "reference solvers",
+    "thermal photon occupation"
+  ],
+  "license": "https://spdx.org/licenses/AGPL-3.0-or-later",
+  "name": "SCPN QC Sim",
+  "programmingLanguage": [
+    "Python"
+  ],
+  "type": "SoftwareSourceCode",
+  "url": "https://anulum.li/"
+}

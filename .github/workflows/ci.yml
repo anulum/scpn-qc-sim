@@ -1,0 +1,382 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — bounded repository workflows
+
+name: Repository correctness
+'on':
+  push: {}
+  pull_request: {}
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  UV_LINK_MODE: hardlink
+  UV_CACHE_DIR: ${{ github.workspace }}/.tool-cache/uv-cache
+  TMPDIR: ${{ github.workspace }}/.tool-cache/tmp
+  PRE_COMMIT_HOME: ${{ github.workspace }}/.tool-cache/pre-commit
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  plan:
+    name: Shard plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      plan-id: ${{ steps.plan-upload.outputs.artifact-id }}
+    env:
+      CI_JOB_CLASS: plan
+      CI_SOURCE_SCOPE: maintained-python-and-repository
+    steps:
+    - name: Harden the runner and record its egress
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        egress-policy: audit
+    - name: Read the exact source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Prepare local cache directories
+      run: mkdir -p .tool-cache/tmp .tool-cache/uv-cache .tool-cache/pre-commit .tool-cache/reports
+    - name: Select the verified uv release
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      with:
+        version: 0.13.14
+        checksum: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
+        python-version: 3.13.16
+        python-arch: x86_64
+        enable-cache: true
+        save-cache: false
+        cache-local-path: .tool-cache/uv-cache
+        cache-dependency-glob: |-
+          requirements-dev.txt
+          requirements-rejection.txt
+          pyproject.toml
+        download-from-astral-mirror: false
+    - name: Create the actual tooling environment
+      run: |-
+        uv venv --python 3.13.16 .venv
+        uv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt
+    - name: Restore the measured module durations
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .tool-cache/shard-timings
+        key: shard-timings-coverage-${{ hashFiles('requirements-dev.txt', 'requirements-rejection.txt', 'pyproject.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: shard-timings-coverage-${{ hashFiles('requirements-dev.txt', 'requirements-rejection.txt', 'pyproject.toml') }}-
+    - name: Plan duration-balanced test shards
+      run: make shard-plan
+    - name: Hand the plan to every shard
+      id: plan-upload
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: shard-plan-${{ github.run_id }}-${{ github.run_attempt }}
+        path: .tool-cache/shard-plan/
+        if-no-files-found: error
+        retention-days: 7
+        include-hidden-files: true
+  validation:
+    name: Repository checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      report-id: ${{ steps.checks-upload.outputs.artifact-id }}
+    env:
+      CI_JOB_CLASS: correctness
+      CI_SOURCE_SCOPE: maintained-python-and-repository
+    steps:
+    - name: Harden the runner and record its egress
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        egress-policy: audit
+    - name: Read the exact source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Prepare local cache directories
+      run: mkdir -p .tool-cache/tmp .tool-cache/uv-cache .tool-cache/pre-commit .tool-cache/reports
+    - name: Select the verified uv release
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      with:
+        version: 0.13.14
+        checksum: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
+        python-version: 3.13.16
+        python-arch: x86_64
+        enable-cache: true
+        save-cache: false
+        cache-local-path: .tool-cache/uv-cache
+        cache-dependency-glob: |-
+          requirements-dev.txt
+          requirements-rejection.txt
+          pyproject.toml
+        download-from-astral-mirror: false
+    - name: Create the actual tooling environment
+      run: |-
+        uv venv --python 3.13.16 .venv
+        uv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt
+    - name: Provision the real unsupported-runtime fixture
+      run: |-
+        uv venv --python 3.12.14 .tool-cache/python-rejection
+        uv pip sync --require-hashes --python .tool-cache/python-rejection/bin/python requirements-rejection.txt
+    - name: Verify native executable identities
+      run: make native-tools
+    - name: Run every repository check except the sharded tests
+      run: make ci-checks
+      env:
+        SCPN_QC_SIM_REJECTION_PYTHON: ${{ github.workspace }}/.tool-cache/python-rejection/bin/python
+    - name: Hand the check report to the combine job
+      id: checks-upload
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: checks-report-${{ github.run_id }}-${{ github.run_attempt }}
+        path: .tool-cache/checks-report/
+        if-no-files-found: error
+        retention-days: 7
+        include-hidden-files: true
+  shard:
+    name: Test shard ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs:
+    - plan
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - 0
+        - 1
+        - 2
+        - 3
+    env:
+      CI_JOB_CLASS: test-shard
+      CI_SOURCE_SCOPE: maintained-python-and-repository
+    steps:
+    - name: Harden the runner and record its egress
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        egress-policy: audit
+    - name: Read the exact source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Prepare local cache directories
+      run: mkdir -p .tool-cache/tmp .tool-cache/uv-cache .tool-cache/pre-commit .tool-cache/reports
+    - name: Select the verified uv release
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      with:
+        version: 0.13.14
+        checksum: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
+        python-version: 3.13.16
+        python-arch: x86_64
+        enable-cache: true
+        save-cache: false
+        cache-local-path: .tool-cache/uv-cache
+        cache-dependency-glob: |-
+          requirements-dev.txt
+          requirements-rejection.txt
+          pyproject.toml
+        download-from-astral-mirror: false
+    - name: Create the actual tooling environment
+      run: |-
+        uv venv --python 3.13.16 .venv
+        uv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt
+    - name: Provision the real unsupported-runtime fixture
+      run: |-
+        uv venv --python 3.12.14 .tool-cache/python-rejection
+        uv pip sync --require-hashes --python .tool-cache/python-rejection/bin/python requirements-rejection.txt
+    - name: Verify native executable identities
+      run: make native-tools
+    - name: Receive the shard plan
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        artifact-ids: ${{ needs.plan.outputs.plan-id }}
+        path: .tool-cache/shard-plan
+        merge-multiple: true
+        digest-mismatch: error
+    - name: Run exactly this shard's planned modules
+      run: make test-shard
+      env:
+        SHARD: ${{ matrix.shard }}
+        SCPN_QC_SIM_REJECTION_PYTHON: ${{ github.workspace }}/.tool-cache/python-rejection/bin/python
+    - name: Hand the observations and coverage data to the combine job
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: shard-report-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+        path: .tool-cache/shard-report/
+        if-no-files-found: error
+        retention-days: 7
+        include-hidden-files: true
+  combine:
+    name: Combined correctness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs:
+    - plan
+    - validation
+    - shard
+    env:
+      CI_JOB_CLASS: combine
+      CI_SOURCE_SCOPE: maintained-python-and-repository
+    steps:
+    - name: Harden the runner and record its egress
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        egress-policy: audit
+    - name: Read the exact source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Prepare local cache directories
+      run: mkdir -p .tool-cache/tmp .tool-cache/uv-cache .tool-cache/pre-commit .tool-cache/reports
+    - name: Select the verified uv release
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      with:
+        version: 0.13.14
+        checksum: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
+        python-version: 3.13.16
+        python-arch: x86_64
+        enable-cache: true
+        save-cache: false
+        cache-local-path: .tool-cache/uv-cache
+        cache-dependency-glob: |-
+          requirements-dev.txt
+          requirements-rejection.txt
+          pyproject.toml
+        download-from-astral-mirror: false
+    - name: Create the actual tooling environment
+      run: |-
+        uv venv --python 3.13.16 .venv
+        uv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt
+    - name: Receive the shard plan
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        artifact-ids: ${{ needs.plan.outputs.plan-id }}
+        path: .tool-cache/shard-plan
+        merge-multiple: true
+        digest-mismatch: error
+    - name: Receive the check report
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        artifact-ids: ${{ needs.validation.outputs.report-id }}
+        path: .tool-cache/checks-report
+        merge-multiple: true
+        digest-mismatch: error
+    - name: Receive every shard report of this attempt
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: shard-report-${{ github.run_id }}-${{ github.run_attempt }}-*
+        path: .tool-cache/shard-reports
+        digest-mismatch: error
+    - name: Verify every shard and combine coverage once
+      run: make shard-combine
+      env:
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+  record:
+    name: Record module durations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs:
+    - plan
+    - combine
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    env:
+      CI_JOB_CLASS: record
+      CI_SOURCE_SCOPE: maintained-python-and-repository
+    steps:
+    - name: Harden the runner and record its egress
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        egress-policy: audit
+    - name: Read the exact source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Prepare local cache directories
+      run: mkdir -p .tool-cache/tmp .tool-cache/uv-cache .tool-cache/pre-commit .tool-cache/reports
+    - name: Select the verified uv release
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      with:
+        version: 0.13.14
+        checksum: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
+        python-version: 3.13.16
+        python-arch: x86_64
+        enable-cache: true
+        save-cache: false
+        cache-local-path: .tool-cache/uv-cache
+        cache-dependency-glob: |-
+          requirements-dev.txt
+          requirements-rejection.txt
+          pyproject.toml
+        download-from-astral-mirror: false
+    - name: Create the actual tooling environment
+      run: |-
+        uv venv --python 3.13.16 .venv
+        uv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt
+    - name: Receive the shard plan
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        artifact-ids: ${{ needs.plan.outputs.plan-id }}
+        path: .tool-cache/shard-plan
+        merge-multiple: true
+        digest-mismatch: error
+    - name: Receive every shard report of this attempt
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: shard-report-${{ github.run_id }}-${{ github.run_attempt }}-*
+        path: .tool-cache/shard-reports
+        digest-mismatch: error
+    - name: Fold the verified durations into the timing record
+      run: make shard-record
+      env:
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+    - name: Save the timing record from main
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .tool-cache/shard-timings
+        key: shard-timings-coverage-${{ hashFiles('requirements-dev.txt', 'requirements-rejection.txt', 'pyproject.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+  gate:
+    name: Required correctness result
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    needs:
+    - plan
+    - validation
+    - shard
+    - combine
+    - record
+    if: ${{ always() }}
+    env:
+      CI_JOB_CLASS: aggregate
+      CI_SOURCE_SCOPE: required-job-results
+      PLAN_RESULT: ${{ needs.plan.result }}
+      VALIDATION_RESULT: ${{ needs.validation.result }}
+      SHARD_RESULT: ${{ needs.shard.result }}
+      COMBINE_RESULT: ${{ needs.combine.result }}
+      RECORD_RESULT: ${{ needs.record.result }}
+      RECORD_REQUIRED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+    - name: Harden the runner and record its egress
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        egress-policy: audit
+    - name: Require every real result
+      run: |-
+        test "$PLAN_RESULT" = success
+        test "$VALIDATION_RESULT" = success
+        test "$SHARD_RESULT" = success
+        test "$COMBINE_RESULT" = success
+        if test "$RECORD_REQUIRED" = true; then test "$RECORD_RESULT" = success; else test "$RECORD_RESULT" = skipped; fi

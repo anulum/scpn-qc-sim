@@ -1,0 +1,54 @@
+{
+  "capabilities": [
+    {
+      "capability_id": "thermal-line",
+      "evidence": {
+        "coverage_scope": "src/scpn_qc_sim",
+        "test_modules": [
+          "tests/test_command.py",
+          "tests/test_thermal_line.py"
+        ],
+        "validation_anchor": "thermal-line"
+      },
+      "maturity": "computational_prototype",
+      "module": "scpn_qc_sim.thermal_line",
+      "public_entry_points": [
+        "LineResult",
+        "StageResult",
+        "main",
+        "predict_occupation"
+      ],
+      "schema_ids_qualified": [
+        "scpn_qc_sim.passive_line_prediction.v1"
+      ]
+    }
+  ],
+  "claims": [],
+  "domain_runtime_dependencies": [],
+  "evidence_maturity": "computational_prototype",
+  "lifecycle": "public_repository",
+  "owner_group": "SCPN-QUANTUM-COMPUTING-SYSTEMS",
+  "planned_owned_schema_ids": [
+    "scpn_qc_sim.passive_line_prediction.v1",
+    "scpn_qc_sim.evolution_request.v1",
+    "scpn_qc_sim.observable_trajectory.v1",
+    "scpn_qc_sim.solver_comparison.v1"
+  ],
+  "public_remote": "https://github.com/anulum/scpn-qc-sim",
+  "qualified_owned_schema_ids": [
+    "scpn_qc_sim.passive_line_prediction.v1"
+  ],
+  "repository_name": "SCPN-QC-SIM",
+  "tooling_python": {
+    "actual_version": "3.13.16",
+    "design_baseline": "3.13",
+    "development_lock_sha256": "b9719bb4fa37e4bb83637f3edd9f96b581f4f96d56e3041ef8a95b575028b0af",
+    "supported_range": ">=3.13.16,<3.14"
+  },
+  "validation_profile": {
+    "id": "gotm.enterprise-repository-tier0.local-scaffold",
+    "profile_sha256": "f453a70eae008c41f8d26a1f495ec3636f64739bcedb9caac0bdf8774300905c",
+    "revision": "2026-10-04",
+    "standard_sha256": "8421674a61444474447fad2f4d2bfc54dc5a1ea12ae988785e57dbcab385938c"
+  }
+}
