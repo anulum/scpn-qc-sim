@@ -63,7 +63,7 @@ def _bath(frequency_hz: float, temperature_k: float) -> float:
 def predict_occupation(
     frequency_hz: float,
     source_k: float,
-    stages: Iterable[tuple[str, float, float]],
+    stages: Iterable[tuple[object, float, float]],
 ) -> LineResult:
     """Propagate normally ordered occupation from source to chip at one frequency.
 
@@ -77,9 +77,11 @@ def predict_occupation(
         Mode frequency in hertz, from 1 MHz to 1 THz inclusive.
     source_k : float
         Temperature of the source bath in kelvin, from 0 to 400 inclusive.
-    stages : iterable of (str, float, float)
+    stages : iterable of (object, float, float)
         Stages in physical order from source to chip, at most 64: a unique identifier,
         the bath temperature in kelvin (0 to 400) and the power loss in decibels (0 to 200).
+        The identifier is checked at run time, so a value read from a file or a command line
+        that is not a string is refused rather than trusted.
 
     Returns
     -------
@@ -92,6 +94,21 @@ def predict_occupation(
     ValueError
         If a value is not a finite number within its range, a stage identifier is
         malformed or repeated, or more than 64 stages are given.
+
+    Examples
+    --------
+    A 300 K source behind one 20 dB attenuator at 4 K, at 5 GHz:
+
+    >>> result = predict_occupation(5e9, 300, [("fourK", 4, 20)])
+    >>> result["evidence"], [stage["stage"] for stage in result["stages"]]
+    ('simulated', ['fourK'])
+    >>> round(result["source_occupation"], 2), round(result["chip_occupation"], 4)
+    (1249.7, 28.5095)
+
+    A source at 0 K carries no photons, and a lossless stage changes nothing:
+
+    >>> predict_occupation(5e9, 0, [("A", 4, 0)])["chip_occupation"]
+    0.0
     """
     frequency_hz = _bounded(frequency_hz, 1e6, 1e12, "frequency_hz")
     source_k = _bounded(source_k, 0, 400, "source_k")
@@ -112,9 +129,11 @@ def predict_occupation(
             frequency_hz, temperature_k
         )
         trace.append(
-            dict(stage=name, temperature_k=temperature_k, power_loss_db=loss_db, occupation=photons)
+            StageResult(
+                stage=name, temperature_k=temperature_k, power_loss_db=loss_db, occupation=photons
+            )
         )
-    return dict(
+    return LineResult(
         profile="passive-line.v1",
         evidence="simulated",
         frequency_hz=frequency_hz,
@@ -141,6 +160,15 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
     int
         0 with the prediction. An inadmissible value or a malformed invocation exits 2
         through the argument parser, with the reason on standard error.
+
+    Examples
+    --------
+    >>> import io, json
+    >>> stream = io.StringIO()
+    >>> main(["--frequency-hz", "5e9", "--source-k", "0", "--stage", "A", "4", "0"], output=stream)
+    0
+    >>> json.loads(stream.getvalue())["chip_occupation"]
+    0.0
     """
     stream = sys.stdout if output is None else output
     parser = argparse.ArgumentParser(

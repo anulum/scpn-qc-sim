@@ -94,6 +94,31 @@ directory = "security"
 name = "Security"
 showcontent = true
 
+[tool.basedpyright]
+include = ["src/scpn_qc_sim", "tests/test_command.py", "tests/test_thermal_line.py"]
+extraPaths = ["src", "tools"]
+pythonVersion = "3.13"
+pythonPlatform = "Linux"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+
+[tool.deptry]
+known_first_party = ["scpn_qc_sim"]
+
+[tool.importlinter]
+root_package = "scpn_qc_sim"
+
+[[tool.importlinter.contracts]]
+name = "SCPN QC Sim: the command above the capabilities, each module in its measured layer"
+type = "layers"
+containers = ["scpn_qc_sim"]
+exhaustive = true
+layers = [
+    "command",
+    "thermal_line",
+]
+
 [tool.mypy]
 python_version = "3.13"
 strict = true
@@ -107,7 +132,7 @@ cache_dir = ".tool-cache/mypy"
 testpaths = ["tests"]
 pythonpath = ["src", "tools"]
 addopts = "--strict-config --strict-markers"
-filterwarnings = ["error::pytest.PytestConfigWarning"]
+filterwarnings = ["error", "error::pytest.PytestConfigWarning"]
 
 [tool.coverage.run]
 branch = true

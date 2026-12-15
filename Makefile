@@ -103,6 +103,30 @@ style: .venv/bin/python
 	git ls-files -z '*.toml' | xargs -0 .venv/bin/toml-sort --check
 	.venv/bin/towncrier build --draft --version check > /dev/null
 
+.PHONY: practice-lanes types-second import-contracts dependency-declarations complexity doctests dead-code-report
+
+practice-lanes: types-second import-contracts dependency-declarations complexity doctests
+
+types-second: .venv/bin/basedpyright
+	.venv/bin/basedpyright --warnings
+
+import-contracts: .venv/bin/lint-imports
+	PYTHONPATH=src .venv/bin/lint-imports --no-cache
+
+dependency-declarations: .venv/bin/deptry
+	.venv/bin/deptry src
+
+complexity: .venv/bin/ruff
+	.venv/bin/ruff check --no-cache --select C901 --config lint.mccabe.max-complexity=10 src
+	.venv/bin/ruff check --no-cache --select C901 --config lint.mccabe.max-complexity=36 tools tests
+
+doctests: .venv/bin/python
+	.venv/bin/python -m pytest -q -p no:randomly -p no:cacheprovider --doctest-modules --basetemp=.tool-cache/doctests src/scpn_qc_sim
+
+dead-code-report: .venv/bin/vulture
+	mkdir -p .tool-cache/reports
+	.venv/bin/python tools/dead_code_report.py --json > .tool-cache/reports/dead-code.json
+
 .PHONY: dependencies
 
 dependencies: .venv/bin/python

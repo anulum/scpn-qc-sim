@@ -2,10 +2,10 @@
   "format": "scpn-qc-sim.development-dependency-provenance.v1",
   "graph_validation": {
     "all_active_constraints_satisfied": true,
-    "direct_count": 30,
-    "installed_count": 120,
-    "method": "Own current installed METADATA: independent packaging requirement/marker evaluation, fixed-point active-extra closure and all edge/version checks from the 30 direct inputs.",
-    "reachable_count": 120
+    "direct_count": 35,
+    "installed_count": 128,
+    "method": "Own current installed METADATA: independent packaging requirement/marker evaluation, fixed-point active-extra closure and all edge/version checks from the 35 direct inputs.",
+    "reachable_count": 128
   },
   "packages": [
     {
@@ -310,6 +310,39 @@
       },
       "source_metadata_observation_sha256": "cde9ac71444c0b497433e7fd219dd2e184701413ee7b37ae3ecbc4ba495fe8da",
       "version": "1.9.4"
+    },
+    {
+      "active_dependencies": [
+        {
+          "requirement": "nodejs-wheel-binaries>=20.13.1",
+          "selected_name": "nodejs-wheel-binaries",
+          "selected_version": "24.19.0"
+        }
+      ],
+      "active_extras": [],
+      "installed_metadata_path": "basedpyright-1.40.2.dist-info/METADATA",
+      "installed_metadata_sha256": "913fdc12587d87d82fb487ecc3e5a209dabab7be28982168f86d04c8518b7b8c",
+      "licence_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "licence_expression": null,
+      "licence_label": null,
+      "name": "basedpyright",
+      "purpose": "Second strict type checker of the package and its capability tests.",
+      "requires_dist": [
+        "nodejs-wheel-binaries>=20.13.1"
+      ],
+      "requires_python": ">=3.10",
+      "role": "direct",
+      "source_artifact": {
+        "bytes": 13694487,
+        "filename": "basedpyright-1.40.2-py3-none-any.whl",
+        "kind": "bdist_wheel",
+        "sha256": "3a53aeb93a86675ded0e12bc27bd8476c1742356de07ad8cab67bff18110c690",
+        "url": "https://files.pythonhosted.org/packages/de/53/0031b22e118264a57a3b64dfc0c8f0659b81af5bccd419ac62933013c601/basedpyright-1.40.2-py3-none-any.whl"
+      },
+      "source_metadata_observation_sha256": "df0eeec02f24d2f88ae785e27c23e1ddc568025682dfa1640b419d81f4569d66",
+      "version": "1.40.2"
     },
     {
       "active_dependencies": [],
@@ -754,6 +787,56 @@
       "version": "0.7.1"
     },
     {
+      "active_dependencies": [
+        {
+          "requirement": "click>=8.0.0,<9",
+          "selected_name": "click",
+          "selected_version": "8.5.1"
+        },
+        {
+          "requirement": "packaging>=23.2",
+          "selected_name": "packaging",
+          "selected_version": "26.4"
+        },
+        {
+          "requirement": "requirements-parser>=0.11.0,<1",
+          "selected_name": "requirements-parser",
+          "selected_version": "0.13.1"
+        },
+        {
+          "requirement": "tomli>=2.0.1 ; python_full_version < '3.15'",
+          "selected_name": "tomli",
+          "selected_version": "2.5.0"
+        }
+      ],
+      "active_extras": [],
+      "installed_metadata_path": "deptry-0.25.1.dist-info/METADATA",
+      "installed_metadata_sha256": "32ade3038509b9fd7e51c402c3ac88fd82fb7acecf9d8b0553977bd2ff436690",
+      "licence_classifiers": [],
+      "licence_expression": "MIT",
+      "licence_label": null,
+      "name": "deptry",
+      "purpose": "Check that every import of the package is a declared dependency.",
+      "requires_dist": [
+        "click>=8.0.0,<9",
+        "colorama>=0.4.6 ; sys_platform == 'win32'",
+        "packaging>=23.2",
+        "requirements-parser>=0.11.0,<1",
+        "tomli>=2.0.1 ; python_full_version < '3.15'"
+      ],
+      "requires_python": ">=3.10",
+      "role": "direct",
+      "source_artifact": {
+        "bytes": 1926575,
+        "filename": "deptry-0.25.1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+        "kind": "bdist_wheel",
+        "sha256": "14bfcc28b4326ed8c6abb30691b19077d4ef8613cfba6c37ef5b1f471775bf6f",
+        "url": "https://files.pythonhosted.org/packages/72/9c/6f6f9125bac74b5d5d2af89536cbdb3fa159b6466aa097b74e7e85e8e030/deptry-0.25.1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+      },
+      "source_metadata_observation_sha256": "6bbfcf4862107d69df6a66a0d292ca0f2f8300c1fcc854a359ca75a1c55d932c",
+      "version": "0.25.1"
+    },
+    {
       "active_dependencies": [],
       "active_extras": [],
       "installed_metadata_path": "distlib-0.4.4.dist-info/METADATA",
@@ -955,6 +1038,31 @@
     {
       "active_dependencies": [],
       "active_extras": [],
+      "installed_metadata_path": "grimp-3.21.dist-info/METADATA",
+      "installed_metadata_sha256": "b0fce41017812be938dd21928ac5d142e79a9e3d9ccc039a68bd1e05defc7bbe",
+      "licence_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "licence_expression": null,
+      "licence_label": "BSD 2-Clause License",
+      "name": "grimp",
+      "purpose": "Required by the selected active development graph.",
+      "requires_dist": [],
+      "requires_python": ">=3.11",
+      "role": "transitive",
+      "source_artifact": {
+        "bytes": 2296953,
+        "filename": "grimp-3.21-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "kind": "bdist_wheel",
+        "sha256": "4b5af1cc6e417c860c75a9178f101779feab5409f962f1a7fb8de878cd53da63",
+        "url": "https://files.pythonhosted.org/packages/cb/52/cd8665c5118acdc1f9334bf351bc367b2b972de1bf064aa08d6ac6b3bc77/grimp-3.21-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+      },
+      "source_metadata_observation_sha256": "aa2288b425f7db0f5929acd58c64496c7bf9405b95be03987f3fc4190a90225e",
+      "version": "3.21"
+    },
+    {
+      "active_dependencies": [],
+      "active_extras": [],
       "installed_metadata_path": "identify-2.6.20.dist-info/METADATA",
       "installed_metadata_sha256": "83427f3660c7851cdb165c22b5b2822dccf65be42cecdd6c1bc76a1809e968c0",
       "licence_classifiers": [],
@@ -1006,6 +1114,54 @@
       },
       "source_metadata_observation_sha256": "e7cbd26e23ce60f6cb3a151d2adf3b1b087bb8f10ac2d9d6db70fdccbf3bb041",
       "version": "3.20"
+    },
+    {
+      "active_dependencies": [
+        {
+          "requirement": "click>=8.2.0",
+          "selected_name": "click",
+          "selected_version": "8.5.1"
+        },
+        {
+          "requirement": "grimp>=3.20",
+          "selected_name": "grimp",
+          "selected_version": "3.21"
+        },
+        {
+          "requirement": "rich>=14.2.0",
+          "selected_name": "rich",
+          "selected_version": "15.0.0"
+        }
+      ],
+      "active_extras": [],
+      "installed_metadata_path": "import_linter-2.17.dist-info/METADATA",
+      "installed_metadata_sha256": "92cc3b4cb87715c98258f4bc9453f6416c46425a2c11a6dbbbe7140620fe2a41",
+      "licence_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "licence_expression": null,
+      "licence_label": "BSD 2-Clause License",
+      "name": "import-linter",
+      "purpose": "Import-layer contracts of the package modules.",
+      "requires_dist": [
+        "click>=8.2.0",
+        "grimp>=3.20",
+        "rich>=14.2.0",
+        "fastapi>=0.113; extra == 'ui'",
+        "typing-extensions>=4.10.0.0; extra == 'ui'",
+        "uvicorn>=0.17.1; extra == 'ui'"
+      ],
+      "requires_python": ">=3.11",
+      "role": "direct",
+      "source_artifact": {
+        "bytes": 652153,
+        "filename": "import_linter-2.17-py3-none-any.whl",
+        "kind": "bdist_wheel",
+        "sha256": "0e23a0b646bd422c0aaafdf6bfbb129563a055c1968edb3109c8811a32d98802",
+        "url": "https://files.pythonhosted.org/packages/b6/45/baf897d969b4e19d9e063ffb13bc12346b1af6b36e1774841d16d84cf3cc/import_linter-2.17-py3-none-any.whl"
+      },
+      "source_metadata_observation_sha256": "506ec94057d7230c8fa0a3bc9784d8fc6fe54736323500146be118cd2d7c5e95",
+      "version": "2.17"
     },
     {
       "active_dependencies": [],
@@ -2140,6 +2296,33 @@
     {
       "active_dependencies": [],
       "active_extras": [],
+      "installed_metadata_path": "nodejs_wheel_binaries-24.19.0.dist-info/METADATA",
+      "installed_metadata_sha256": "eb97ca861b7b1f4908e480a6ee14b26ee79fbfce8fbbed7c505b60f1c2e25484",
+      "licence_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "licence_expression": null,
+      "licence_label": null,
+      "name": "nodejs-wheel-binaries",
+      "purpose": "Required by the selected active development graph.",
+      "requires_dist": [
+        "typing-extensions; python_version < \"3.8\""
+      ],
+      "requires_python": ">=3.7",
+      "role": "transitive",
+      "source_artifact": {
+        "bytes": 61123607,
+        "filename": "nodejs_wheel_binaries-24.19.0-py2.py3-none-manylinux_2_28_x86_64.whl",
+        "kind": "bdist_wheel",
+        "sha256": "4196a947bcc883f2003ab101762d729f3e99b5e86b75bd09151563403e2eceb8",
+        "url": "https://files.pythonhosted.org/packages/f4/89/6631d0982353da1bb7bc00bb1988f702822c62b42634f57999ee53b5c337/nodejs_wheel_binaries-24.19.0-py2.py3-none-manylinux_2_28_x86_64.whl"
+      },
+      "source_metadata_observation_sha256": "67e4199e0846654524001d1963c8faf5b6a7f6fab7b66c10ba61a0cc07bd1ba8",
+      "version": "24.19.0"
+    },
+    {
+      "active_dependencies": [],
+      "active_extras": [],
       "installed_metadata_path": "packageurl_python-0.17.6.dist-info/METADATA",
       "installed_metadata_sha256": "f7b3575011c7bd1a1375919e1ecd1258ad4541c6e757c77ff55ba06e3035ec94",
       "licence_classifiers": [
@@ -2972,6 +3155,37 @@
     {
       "active_dependencies": [
         {
+          "requirement": "pytest>=8",
+          "selected_name": "pytest",
+          "selected_version": "9.2.0"
+        }
+      ],
+      "active_extras": [],
+      "installed_metadata_path": "pytest_randomly-5.1.0.dist-info/METADATA",
+      "installed_metadata_sha256": "6f0ad52577fce1e7f8b9e42f92c3026cf44cccd63b0e5a34f258d37455c51c41",
+      "licence_classifiers": [],
+      "licence_expression": "MIT",
+      "licence_label": null,
+      "name": "pytest-randomly",
+      "purpose": "Random test order, reproducible from the printed seed.",
+      "requires_dist": [
+        "pytest>=8"
+      ],
+      "requires_python": ">=3.11",
+      "role": "direct",
+      "source_artifact": {
+        "bytes": 8969,
+        "filename": "pytest_randomly-5.1.0-py3-none-any.whl",
+        "kind": "bdist_wheel",
+        "sha256": "fb9004e6821422291087d0294fd62f45ff304094db11fbdff8f2fe1ed20764d8",
+        "url": "https://files.pythonhosted.org/packages/67/ef/9979eae8db530930873d15fb16043ef6d72b5042f2636de4d85568eb3df4/pytest_randomly-5.1.0-py3-none-any.whl"
+      },
+      "source_metadata_observation_sha256": "9aabcb0d907ccb2d4516f7ed6760b4a21dc420b6652d5f65798896525a5b9782",
+      "version": "5.1.0"
+    },
+    {
+      "active_dependencies": [
+        {
           "requirement": "execnet>=2.1",
           "selected_name": "execnet",
           "selected_version": "2.1.2"
@@ -3269,6 +3483,39 @@
       },
       "source_metadata_observation_sha256": "8622e50ffd295ed759ec793f2a009172a4ed0204bbc5e948de23111bc3d2aeae",
       "version": "2.34.2"
+    },
+    {
+      "active_dependencies": [
+        {
+          "requirement": "packaging (>=23.2)",
+          "selected_name": "packaging",
+          "selected_version": "26.4"
+        }
+      ],
+      "active_extras": [],
+      "installed_metadata_path": "requirements_parser-0.13.1.dist-info/METADATA",
+      "installed_metadata_sha256": "51553f613d28348a95d58fc840dc67f7f6d96e96ca17149994b4c4c905360487",
+      "licence_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "licence_expression": null,
+      "licence_label": "Apache-2.0",
+      "name": "requirements-parser",
+      "purpose": "Required by the selected active development graph.",
+      "requires_dist": [
+        "packaging (>=23.2)"
+      ],
+      "requires_python": ">=3.8,<4.0",
+      "role": "transitive",
+      "source_artifact": {
+        "bytes": 14926,
+        "filename": "requirements_parser-0.13.1-py3-none-any.whl",
+        "kind": "bdist_wheel",
+        "sha256": "6e385663eb32589d16e5b22bb6e5251a57908e73803ffff438b53cd6ea2056e0",
+        "url": "https://files.pythonhosted.org/packages/bb/f9/15b44d5e4401b0013bbcefe3c09d7bfddcce28cc3d41b1d3077bcedf5b1f/requirements_parser-0.13.1-py3-none-any.whl"
+      },
+      "source_metadata_observation_sha256": "5b5ba762e042e302587b19339b4bce811357fdde3353f1b5c9bc5519900915d5",
+      "version": "0.13.1"
     },
     {
       "active_dependencies": [
@@ -4130,6 +4377,33 @@
     {
       "active_dependencies": [],
       "active_extras": [],
+      "installed_metadata_path": "vulture-2.16.dist-info/METADATA",
+      "installed_metadata_sha256": "dc0c645b6db7a384662649ded3137758a1319e07756e24b92b2f70e5d314c755",
+      "licence_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "licence_expression": null,
+      "licence_label": "The MIT License (MIT)\n\nCopyright (c) 2012-2020 Jendrik Seipp (jendrikseipp@gmail.com)\n\nPermission is hereby granted, free of charge, to any person obtaining a\ncopy of this software and associated documentation files (the\n\"Software\"), to deal in the Software without restriction, including\nwithout limitation the rights to use, copy, modify, merge, publish,\ndistribute, sublicense, and/or sell copies of the Software, and to\npermit persons to whom the Software is furnished to do so, subject to\nthe following conditions:\n\nThe above copyright notice and this permission notice shall be included\nin all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS\nOR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\nIN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\nTORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE\nSOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n",
+      "name": "vulture",
+      "purpose": "Dead-code report of the package, tools and tests for review.",
+      "requires_dist": [
+        "tomli>=1.1.0; python_version < \"3.11\""
+      ],
+      "requires_python": ">=3.9",
+      "role": "direct",
+      "source_artifact": {
+        "bytes": 26993,
+        "filename": "vulture-2.16-py3-none-any.whl",
+        "kind": "bdist_wheel",
+        "sha256": "6e0f1c312cef1c87856957e5c2ca9608834a7c794c2180477f30bf0e4cc58eee",
+        "url": "https://files.pythonhosted.org/packages/f5/be/f935130312330614811dae2ea9df3f395f6d63889eb6c2e68c14507152ee/vulture-2.16-py3-none-any.whl"
+      },
+      "source_metadata_observation_sha256": "80abc3f64fb9f99fa7f9992d2c40f71bf3035f22ff6b70d786a87170b8920756",
+      "version": "2.16"
+    },
+    {
+      "active_dependencies": [],
+      "active_extras": [],
       "installed_metadata_path": "watchdog-7.1.1.dist-info/METADATA",
       "installed_metadata_sha256": "f96d72e98e45da68e77ae7e865466ce36ab81cc623007eeb58b394ec9ca1887c",
       "licence_classifiers": [],
@@ -4298,7 +4572,11 @@
       "toml-sort",
       "towncrier",
       "typos",
-      "yamllint"
+      "yamllint",
+      "basedpyright",
+      "deptry",
+      "lint-imports",
+      "vulture"
     ],
     "file_sha256": {
       ".github/dependabot.yml": "9c6a5ae9e9ce51e8124a7dc92d9ad1a4d4ea51433aa421d53e7d2113a045e74a",
@@ -4310,11 +4588,11 @@
       ".github/workflows/scorecard.yml": "218f3661ccd08dc94eab169bcdea7d9f985f05f992489ed951014e849f3375a6",
       ".github/workflows/security-audit.yml": "58f05575e5fcc111506ef10e7a4641150cf767e048f17a3e4b02e3a683857689",
       ".pre-commit-config.yaml": "f3bbfaa3f5ce6f97f002c77008fc57d1e435c480e3fcfdd573a46d2d451308ec",
-      "Makefile": "5c10f50a2be5d667fe5a23b244ce5798b41cc8d3a7c560398c49d4dcbc707336",
+      "Makefile": "db196c6c708bd597c31eb9cd9c96739f7dc010ec8bb45900151d9c07d6f61cda",
       "native-tool-provenance.json": "a304966591e88c1b90ff7a3021a923093d965e01b2de8349e98910ac8ac7e4b0",
-      "pyproject.toml": "c0308bf024154aef0957393b4346a3dcf108c4c8459e87ee1a79a8857ef5ce4d",
-      "requirements-dev.in": "bdebb5ea58cf962baaa193f63dbcb0be06bde1afce4589c0d19ae7f860153d8b",
-      "requirements-dev.txt": "b9719bb4fa37e4bb83637f3edd9f96b581f4f96d56e3041ef8a95b575028b0af",
+      "pyproject.toml": "92f6f47bae5efdf2d47715d907004fdfc118ddcd079236ba8f0099c664ab8feb",
+      "requirements-dev.in": "e429418d8c7124fb52f680745c46945a65def5c9ecba5372c667ed285b19375e",
+      "requirements-dev.txt": "31a308fd231f7abe8ccc8e91f154f0126eebe4a1da85912186094016654e0d08",
       "requirements-rejection.in": "e13eb5d6e0e27fe921d1638a530e7b4970e5c0f871d69554f301d0d782cffd09",
       "requirements-rejection.txt": "823d58b2d61483fbb155331fe31ee51e030272c97e6a2584fcc86f951548777a",
       "workflow-provenance.json": "454feb9c96dda61d68e43672b8b15e55e7f3bae6c3319020706af5555e8b1df3",
@@ -4440,7 +4718,15 @@
       "ruff-0.17.7.dist-info/METADATA": "64617be6fdb94974aadcb505e0df51d7df864d8ebb486b57fa5dde26b7e97f58",
       "types_markdown-3.11.4.20261206.dist-info/METADATA": "066f25afac5df134882f6e1cfa8f8f96e2853387d44aae48ab74efb1ad5a32ca",
       "types_pyyaml-6.0.12.20261206.dist-info/METADATA": "802c8e1480de313d61df270412038c8e29346eb345c51126a2bbb82cce016c3b",
-      "uv-0.13.14.dist-info/METADATA": "b8e5ac23f0d794814366e425bd8813c6df2efc6ffd362d961d0e6e8b634e01f4"
+      "uv-0.13.14.dist-info/METADATA": "b8e5ac23f0d794814366e425bd8813c6df2efc6ffd362d961d0e6e8b634e01f4",
+      "basedpyright-1.40.2.dist-info/METADATA": "913fdc12587d87d82fb487ecc3e5a209dabab7be28982168f86d04c8518b7b8c",
+      "deptry-0.25.1.dist-info/METADATA": "32ade3038509b9fd7e51c402c3ac88fd82fb7acecf9d8b0553977bd2ff436690",
+      "grimp-3.21.dist-info/METADATA": "b0fce41017812be938dd21928ac5d142e79a9e3d9ccc039a68bd1e05defc7bbe",
+      "import_linter-2.17.dist-info/METADATA": "92cc3b4cb87715c98258f4bc9453f6416c46425a2c11a6dbbbe7140620fe2a41",
+      "nodejs_wheel_binaries-24.19.0.dist-info/METADATA": "eb97ca861b7b1f4908e480a6ee14b26ee79fbfce8fbbed7c505b60f1c2e25484",
+      "pytest_randomly-5.1.0.dist-info/METADATA": "6f0ad52577fce1e7f8b9e42f92c3026cf44cccd63b0e5a34f258d37455c51c41",
+      "requirements_parser-0.13.1.dist-info/METADATA": "51553f613d28348a95d58fc840dc67f7f6d96e96ca17149994b4c4c905360487",
+      "vulture-2.16.dist-info/METADATA": "dc0c645b6db7a384662649ded3137758a1319e07756e24b92b2f70e5d314c755"
     }
   },
   "source_observation": "Official source-artifact identities retained from the selected graph; every artifact hash occurs in the actual development lock."

@@ -97,6 +97,11 @@ CHECKS = (
     Check("accessibility", ("/usr/bin/make", "accessibility"), 300),
     Check("style", ("/usr/bin/make", "style"), 120),
     Check("bandit", (".venv/bin/bandit", "-r", "src", "tools", "-q"), 60),
+    Check("types-second", ("/usr/bin/make", "types-second"), 300),
+    Check("import-contracts", ("/usr/bin/make", "import-contracts"), 60),
+    Check("dependency-declarations", ("/usr/bin/make", "dependency-declarations"), 60),
+    Check("complexity", ("/usr/bin/make", "complexity"), 60),
+    Check("doctests", ("/usr/bin/make", "doctests"), 120),
     Check("semgrep", ("/usr/bin/make", "semgrep"), 600),
     Check(
         "gitleaks",

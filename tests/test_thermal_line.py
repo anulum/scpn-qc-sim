@@ -22,14 +22,17 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
+from jsonschema.protocols import Validator
 
 from scpn_qc_sim import thermal_line
 from scpn_qc_sim.thermal_line import SCHEMA_ID, main, predict_occupation
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "schemas" / f"{SCHEMA_ID}.schema.json"
-ARGUMENTS = ["--frequency-hz", "5e9", "--source-k", "300", "--stage", "fourK", "4", "20"]
-ARGUMENTS += ["--stage", "mxc", "0.02", "20"]
+ARGUMENTS = [
+    *("--frequency-hz", "5e9", "--source-k", "300"),
+    *("--stage", "fourK", "4", "20", "--stage", "mxc", "0.02", "20"),
+]
 
 
 def _run(arguments: list[str]) -> tuple[int, str]:
@@ -204,7 +207,7 @@ def test_module_runs_as_a_script(
     assert capsys.readouterr().out == _run(ARGUMENTS)[1]
 
 
-def _validator() -> Draft202012Validator:
+def _validator() -> Validator:
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     assert schema["$id"] == SCHEMA_ID
@@ -260,7 +263,7 @@ def test_every_prediction_satisfies_the_schema() -> None:
         {"extra": 1},
     ],
 )
-def test_the_schema_refuses_a_changed_prediction(change: dict[str, object]) -> None:
+def test_the_schema_refuses_a_changed_prediction(change: dict[str, Any]) -> None:
     """A prediction with a changed constant, bound, stage or field does not satisfy the schema."""
     row = _prediction()
     assert list(_validator().iter_errors({**row, **change})) != []

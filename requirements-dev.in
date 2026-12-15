@@ -10,12 +10,15 @@
 # Development-only tools: static quality, real CLI tests, strict rendering,
 # licensing, dependency security and source inventories. No domain dependencies.
 bandit==1.9.4
+basedpyright==1.40.2
 coverage==7.18.0
 cyclonedx-bom==9.0.2
+deptry==0.25.1
+import-linter==2.17
 jsonschema==4.26.0
 markdown==3.11.4
-mkdocs==1.6.1
 mkdocs-material==9.8.2
+mkdocs==1.6.1
 mkdocstrings-python==2.0.11
 mypy==2.4.1
 packaging==26.4
@@ -23,8 +26,9 @@ pip-audit==2.10.1
 playwright==1.66.0
 pre-commit==4.7.0
 pymarkdownlnt==0.9.42
-pytest==9.2.0
 pytest-cov==7.1.0
+pytest-randomly==5.1.0
+pytest==9.2.0
 PyYAML==6.0.4
 reuse==6.3.0
 ruff==0.17.7
@@ -35,6 +39,7 @@ types-Markdown==3.11.4.20261206
 types-PyYAML==6.0.12.20261206
 typos==1.53.0
 uv==0.13.14
+vulture==2.16
 yamllint==1.38.0
 zizmor==1.33.1
 

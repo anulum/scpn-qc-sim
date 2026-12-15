@@ -102,6 +102,22 @@ The commit-msg hook conventional-subject runs tools/check_commit_subject.py on t
 
 The make style target runs typos over every tracked file, yamllint over the YAML files, pymarkdown over the Markdown documents, Vale with the house prose style over the Markdown documents and toml-sort over the TOML files, and builds a draft changelog from the fragments in changelog.d with towncrier. The same checks run as commit hooks. Their configuration is in pyproject.toml, .yamllint.yml and .vale.ini. The house prose style refuses self-praise and American spellings at error level, and ignores code.
 
+## Practice lanes of an implemented capability
+
+Each lane is one make target and one preflight check, and `make practice-lanes` runs them together:
+
+- `types-second`: basedpyright in strict mode over the package and its capability tests, beside mypy.
+- `import-contracts`: import-linter with an exhaustive layers contract. The command module is the top layer; every other module sits in the layer its own imports give it, so a new module or a reversed import refuses the check.
+- `dependency-declarations`: deptry over the package; an import that is not a declared dependency refuses the check.
+- `complexity`: the McCabe complexity of every package function stays at or below 10. The repository tools and tests keep their measured maximum, 36, as a ceiling that may only fall.
+- `doctests`: the examples in the package's docstrings run as tests.
+
+The test suite runs in a random order, printed with its seed so that a failure can be replayed with `-p randomly -p "randomly_seed=<seed>"`, and every warning is an error. `make dead-code-report` writes the vulture report of the package, tools and tests to `.tool-cache/reports/dead-code.json` for review. It never fails and never removes anything; each finding is triaged by a person.
+
+`tests/test_practice_lanes.py` runs every blocking lane's tool on a planted violation and requires a refusal, so a lane that silently passes everything fails the suite.
+
+::: dead_code_report
+
 ## Selected native tool files
 
 The native-tools target downloads exact official Linux x86-64 Actionlint, Gitleaks, lychee, OSV-Scanner and Vale release files into the repository cache, checks their selected digests, then installs only their named executable and original licence files. OSV-Scanner is published as a bare executable and lychee's archive carries no licence, so their licence texts are downloaded separately from the release commit and checked by digest before anything of that tool is installed. The Python bootstrap itself makes no network requests and executes no binary. Its selected receipt and expected sizes/hashes are maintained source; a received receipt cannot select a new policy. Existing changed files and any linked path refuse instead of being overwritten. Default native-tools-check is read-only. Archive file identity is separate from reproducible-build, audit findings or hosted qualification.
@@ -116,7 +132,7 @@ The installer report uses gate native_tools and scope selected_native_files, wit
 
 Development installation uses requirements-dev.txt both as the runtime lock and as isolated build constraints. This selects the hash-locked poetry-core backend for REUSE source builds. An isolated build with an incorrect backend artifact hash must refuse, even if the backend version matches. Cached installation and a fresh source build remain distinct evidence; neither proves bit-for-bit reproducibility of every installed payload.
 
-Run make dependencies or .venv/bin/python tools/check_dependency_alignment.py --root . --json. The check first selects dependency-provenance.json by a digest in maintained source. That receipt records all 30 direct development inputs, the complete 120-package reachable graph, original artifact identifiers and hashes, original installed METADATA digests, raw requirements, active extras and licence declarations. Each selected original artifact hash occurs in its package's actual lock block. The selected graph's active version requirements and extras closure were evaluated independently of the runtime checker. REUSE's selected source archive and locally built wheel metadata are recorded separately. There are no domain runtime dependencies.
+Run make dependencies or .venv/bin/python tools/check_dependency_alignment.py --root . --json. The check first selects dependency-provenance.json by a digest in maintained source. That receipt records all 35 direct development inputs, the complete 128-package reachable graph, original artifact identifiers and hashes, original installed METADATA digests, raw requirements, active extras and licence declarations. Each selected original artifact hash occurs in its package's actual lock block. The selected graph's active version requirements and extras closure were evaluated independently of the runtime checker. REUSE's selected source archive and locally built wheel metadata are recorded separately. There are no domain runtime dependencies.
 
 The command compares selected direct/hash locks, rejection-test lock, hooks, Make configuration, Python settings, native provenance and workflow inputs with maintained digests. It checks the actual executing interpreter, requires a virtual environment, compares every installed METADATA file, refuses unselected distribution metadata and requires the selected console files to exist and be executable. It also runs the read-only native-file verifier. Each input read is bounded to two MiB; the actual site-directory scan is bounded to 4096 entries. Source and metadata links, missing inputs and unsupported changes refuse with located fixed diagnostics. Received metadata cannot choose another path, policy, executable or error message.
 

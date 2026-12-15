@@ -12,6 +12,19 @@ SCPN-QC-SIM — documentation accessibility styles
   color: #b3b3b3;
 }
 
+/* Example output, tracebacks, errors and operator words in highlighted code: 6.9:1 on the code
+   background, where the theme's grey gives 4.47:1. */
+.md-typeset .highlight .ge,
+.md-typeset .highlight .gh,
+.md-typeset .highlight .go,
+.md-typeset .highlight .gr,
+.md-typeset .highlight .gs,
+.md-typeset .highlight .gt,
+.md-typeset .highlight .gu,
+.md-typeset .highlight .ow {
+  color: #545454;
+}
+
 /* Links in running text are underlined, so they never rely on colour alone. */
 .md-typeset a {
   text-decoration: underline;

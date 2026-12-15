@@ -187,6 +187,9 @@ PUBLIC_PATHS = REQUIRED_PATHS | frozenset(
         "tools/check_accessibility.py",
         "tests/test_accessibility.py",
         "docs/assets/stylesheets/accessibility.css",
+        "tools/dead_code_report.py",
+        "tests/test_dead_code_report.py",
+        "tests/test_practice_lanes.py",
         "workflow-provenance.json",
         "workflow-provenance.json.license",
     )
