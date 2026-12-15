@@ -26,6 +26,12 @@ SCPN-QC-SIM — repository foundation
 
 ### Changed
 
+- Guard mutation is requalified. Every tracked source module is discovered, and a guarded module
+  missing from the expectations, or listed twice, is refused. Each test selection must pass unmutated
+  on its own before its mutants run. A mutant counts as killed only when a test call that passed
+  unmutated fails with the same collection and every other phase unchanged; a setup or teardown
+  failure, a new skip or a changed collection is an error, never a kill. The tests run in fixed
+  order. Planted controls for each of these cases fail the earlier rule and pass the new one.
 - The implemented capability is checked by the practice lanes of the repository standard: a second strict
   type checker, an exhaustive import-layer contract, declared dependencies, complexity ceilings, doctests
   of every public module, a test suite in random order with every warning an error, and a dead-code report

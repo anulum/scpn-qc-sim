@@ -25,6 +25,7 @@ from typing import Any
 import pytest
 
 import guard_mutation
+from capability_grounding import tracked_files
 from guard_mutation import Mutant, enumerate_guards, generate_mutants, main, run_mutation
 from repository_policy import InventoryIssue
 from wheel_boundary import BoundaryIssue
@@ -418,3 +419,243 @@ def test_command_runs_as_a_real_process() -> None:
     )
     assert result.returncode == 4, result.stderr
     assert json.loads(result.stdout)["status"] == "invalid"
+
+
+# Requalification controls: each one is a way a weaker gate would certify an untested guard.
+
+SECOND = """def other(value: int) -> str:
+    if value < 0:
+        return "negative"
+    return "ok"
+"""
+SECOND_TESTS = """from pkg.other import other
+
+
+def test_other() -> None:
+    assert other(-1) == "negative"
+    assert other(0) == "ok"
+"""
+SECOND_MODULE: dict[str, object] = {
+    "path": "src/pkg/other.py",
+    "tests": ["tests/test_other.py"],
+    "guards": [{"function": "other", "kind": "return", "count": 1}],
+}
+
+
+def _two_modules(root: Path, *, listed: list[dict[str, object]], extra: dict[str, str]) -> Path:
+    repository = make_repository(root)
+    (repository / "src/pkg/other.py").write_text(SECOND, encoding="utf-8")
+    (repository / "tests/test_other.py").write_text(SECOND_TESTS, encoding="utf-8")
+    for name, text in extra.items():
+        (repository / name).write_text(text, encoding="utf-8")
+    first = {"path": "src/pkg/mod.py", "tests": ["tests/test_mod.py"], "guards": EXPECTED}
+    _write(repository, guard_mutation.EXPECTATIONS, {"modules": [first, *listed]})
+    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=30)
+    return repository
+
+
+def test_every_selection_passes_alone_and_names_unguarded_modules(outside: Path) -> None:
+    """Pass two independent selections and report a tracked module without guards."""
+    repository = _two_modules(
+        outside, listed=[SECOND_MODULE], extra={"src/pkg/plain.py": "VALUE = 1\n"}
+    )
+    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=30)
+    issues, facts = run_mutation(repository, python=PYTHON, workers=4)
+    assert issues == ()
+    assert facts["outcomes"] == {"KILLED": 16}
+    assert facts["modules_without_guards"] == ["src/pkg/__init__.py", "src/pkg/plain.py"]
+    assert facts["selections"] == [
+        {"tests": ["tests/test_mod.py"], "collected": ["tests/test_mod.py::test_check"]},
+        {"tests": ["tests/test_other.py"], "collected": ["tests/test_other.py::test_other"]},
+    ]
+
+
+def test_coupled_selection_is_refused_at_its_own_baseline(outside: Path) -> None:
+    """Refuse a selection that passes only beside other tests, before any mutant runs."""
+    coupled = """import pytest
+
+
+@pytest.fixture
+def needs_company(request: pytest.FixtureRequest) -> None:
+    assert len(request.session.items) >= 2
+
+
+@pytest.fixture(autouse=True)
+def _company(needs_company: None) -> None:
+    pass
+"""
+    repository = _two_modules(outside, listed=[SECOND_MODULE], extra={"tests/conftest.py": coupled})
+    assert _codes(run_mutation(repository, python=PYTHON)) == {"baseline_failed"}
+
+
+def test_omitted_and_duplicated_modules_are_refused(outside: Path) -> None:
+    """Refuse a guarded module missing from the expectations and a module listed twice."""
+    omitted = _two_modules(outside, listed=[], extra={})
+    issues, facts = run_mutation(omitted, python=PYTHON)
+    assert [(issue.path, issue.code) for issue in issues] == [
+        ("src/pkg/other.py", "module_not_expected")
+    ]
+    assert facts == {}
+    shutil.rmtree(omitted)
+    twice = _two_modules(outside, listed=[SECOND_MODULE, SECOND_MODULE], extra={})
+    assert _codes(run_mutation(twice, python=PYTHON)) == {"module_duplicated"}
+
+
+def test_unparsable_source_module_is_unavailable(outside: Path) -> None:
+    """Report a tracked source module that cannot be parsed."""
+    repository = make_repository(outside)
+    (repository / "src/pkg/broken.py").write_text("def broken(:\n", encoding="utf-8")
+    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=30)
+    assert _codes(run_mutation(repository, python=PYTHON)) == {"module_unavailable"}
+
+
+@pytest.mark.parametrize(
+    "tests",
+    [
+        pytest.param(
+            WEAK
+            + """
+
+@pytest.fixture
+def tidy() -> Any:
+    yield
+    assert check(10) == "ok"
+
+
+def test_teardown(tidy: None) -> None:
+    pass
+""",
+            id="teardown-failure",
+        ),
+        pytest.param(
+            WEAK
+            + """
+
+def test_skip() -> None:
+    if check(10) == "big":
+        pytest.skip("mutant")
+""",
+            id="new-skip",
+        ),
+        pytest.param(
+            WEAK
+            + """
+
+@pytest.mark.parametrize("case", ["big"] if check(10) == "big" else [])
+def test_collection(case: str) -> None:
+    pass
+""",
+            id="changed-collection",
+        ),
+    ],
+)
+def test_side_effects_of_a_mutant_are_errors_never_kills(outside: Path, tests: str) -> None:
+    """Classify a teardown failure, a new skip and a changed collection as errors."""
+    tests = tests.replace("import pytest\n", "from typing import Any\n\nimport pytest\n", 1)
+    repository = make_repository(outside, tests)
+    issues, facts = run_mutation(repository, python=PYTHON, workers=4)
+    report = facts["report"]
+    assert isinstance(report, list)
+    boundary = [entry for entry in report if entry["mutant_id"].endswith("compare0.0:Gt->GtE")]
+    assert [entry["outcome"] for entry in boundary] == ["ERROR"]
+    assert "mutant_error" in {issue.code for issue in issues}
+
+
+RUN = guard_mutation.Run(
+    0, ("t::a",), (("t::a", "setup", "passed"), ("t::a", "call", "passed")), True
+)
+
+
+@pytest.mark.parametrize(
+    ("run", "outcome"),
+    [
+        (None, "ERROR"),
+        (guard_mutation.Run(0, ("t::a",), RUN.phases, False), "ERROR"),
+        (guard_mutation.Run(0, ("t::b",), RUN.phases, True), "ERROR"),
+        (RUN, "SURVIVED"),
+        (guard_mutation.Run(0, ("t::a",), RUN.phases[:1], True), "ERROR"),
+        (guard_mutation.Run(1, ("t::a",), RUN.phases, True), "ERROR"),
+        (
+            guard_mutation.Run(1, ("t::a",), (RUN.phases[0], ("t::a", "call", "failed")), True),
+            "KILLED",
+        ),
+        (
+            guard_mutation.Run(2, ("t::a",), (RUN.phases[0], ("t::a", "call", "failed")), True),
+            "ERROR",
+        ),
+        (
+            guard_mutation.Run(1, ("t::a",), (("t::a", "setup", "failed"),), True),
+            "ERROR",
+        ),
+    ],
+)
+def test_classification(run: guard_mutation.Run | None, outcome: str) -> None:
+    """Kill only on a call failure that passed unmutated with everything else unchanged."""
+    assert guard_mutation.classify(run, RUN) == outcome
+
+
+@pytest.mark.parametrize(
+    ("run", "admitted"),
+    [
+        (None, False),
+        (RUN, True),
+        (guard_mutation.Run(0, (), (), True), False),
+        (guard_mutation.Run(0, ("t::a",), (("t::a", "call", "failed"),), True), False),
+        (guard_mutation.Run(5, ("t::a",), RUN.phases, True), False),
+        (guard_mutation.Run(0, ("t::a",), RUN.phases, False), False),
+    ],
+)
+def test_baseline_admission(run: guard_mutation.Run | None, admitted: bool) -> None:
+    """Admit only a complete, passing unmutated run that collected cases."""
+    assert guard_mutation.baseline_admitted(run) is admitted
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        (
+            [
+                {"event": "collected", "ids": ["t::a"]},
+                {"event": "phase", "id": "t::a", "when": "call", "outcome": "passed"},
+                {"event": "finished", "status": 0},
+                [],
+            ],
+            guard_mutation.Run(0, ("t::a",), (("t::a", "call", "passed"),), True),
+        ),
+        ([{"event": "collected", "ids": ["t::a"]}], guard_mutation.Run(0, ("t::a",), (), False)),
+        (
+            [{"event": "collect_failed", "id": "t"}, {"event": "finished", "status": 2}],
+            guard_mutation.Run(0, (), (), False),
+        ),
+    ],
+)
+def test_event_records(tmp_path: Path, lines: list[object], expected: guard_mutation.Run) -> None:
+    """Read collection and phases; a collection failure or a missing finish is incomplete."""
+    path = tmp_path / "events.jsonl"
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    assert guard_mutation._read_run(0, path) == expected
+
+
+def test_unreadable_records_and_plugin_failure(tmp_path: Path) -> None:
+    """Treat an unreadable record and a plugin that cannot be written as no run at all."""
+    (tmp_path / "events.jsonl").write_text("{broken\n", encoding="utf-8")
+    assert guard_mutation._read_run(0, tmp_path / "events.jsonl") is None
+    assert guard_mutation._read_run(0, tmp_path / "absent.jsonl") is None
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "plugin").write_text("not a folder", encoding="utf-8")
+    assert guard_mutation._run_tests(PYTHON, tmp_path, ["t.py"], tmp_path / "work") is None
+
+
+def test_inventory_needs_git(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Report an unavailable git query during module discovery."""
+    repository = make_repository(outside)
+    unavailable = iter([False, True])
+
+    def tracked(root: Path) -> Any:
+        """Answer the tree digest, then fail the discovery query."""
+        if next(unavailable):
+            return InventoryIssue("git", "git_query_unavailable", 3)
+        return tracked_files(root)
+
+    monkeypatch.setattr(guard_mutation, "tracked_files", tracked)
+    assert _codes(run_mutation(repository, python=PYTHON)) == {"git_query_unavailable"}
