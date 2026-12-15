@@ -48,9 +48,8 @@ def test_native_bootstrap_missing_input_preserves_unavailability(tmp_path: Path)
     (tmp_path / ".venv/bin").mkdir(parents=True)
     (tmp_path / ".venv/bin/python").symlink_to(ROOT / ".venv/bin/python")
     (tmp_path / "tools").mkdir()
-    shutil.copyfile(
-        ROOT / "tools/bootstrap_native_tools.py", tmp_path / "tools/bootstrap_native_tools.py"
-    )
+    for name in ("bootstrap_native_tools.py", "foundation_facts.py", "foundation.toml"):
+        shutil.copyfile(ROOT / "tools" / name, tmp_path / "tools" / name)
     result = run_check(tmp_path, "native-tools")
     assert result.exit_code == 3
     assert result.status == "unavailable"

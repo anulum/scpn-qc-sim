@@ -26,6 +26,11 @@ SCPN-QC-SIM — repository foundation
 
 ### Changed
 
+- The receipt-pinning tools (workflow rules, dependency alignment, native tool bootstrap) are now one shared
+  release, identical in every foundation; this repository's own data moved to `tools/foundation.toml`. Two new
+  preflight checks prove that the shared files are exactly their release (`shared-tools`) and that every pinned
+  receipt digest and size holds (`foundation-pins`); pins are brought to their fixed point by the repository's own
+  `tools/foundation_pins.py`.
 - Combining the CI test shards now requires complete evidence for every case. Each shard records the options
   that could narrow its run, every collected case and its exit status. The combine and record jobs refuse a shard
   that did not finish cleanly or ran with a deselection, keyword, marker, last-failed, failed-first or

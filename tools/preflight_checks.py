@@ -82,6 +82,10 @@ CHECKS = (
     Check(
         "native-tools", (PYTHON, "tools/bootstrap_native_tools.py", "--json"), 30, "native_tools"
     ),
+    Check("shared-tools", (PYTHON, "tools/check_shared_tools.py", "--json"), 30, "shared_tools"),
+    Check(
+        "foundation-pins", (PYTHON, "tools/foundation_pins.py", "--check"), 30, "foundation_pins"
+    ),
     Check(
         "repository-inventory",
         (PYTHON, "tools/check_repository_inventory.py", "--json"),

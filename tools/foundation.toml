@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — repository facts of the shared foundation tools
+
+[repository]
+name = "SCPN-QC-SIM"
+scope = "implemented_capability"
+code_paths = ["src", "tools", "tests"]
+
+[schedule]
+scorecard_cron = "48 4 * * 1"
+
+[pins]
+"dependency-provenance.json" = "a6ec0ec7df6e9dd4a29b5c9d503059c105ba2a9b1c573d39e61d3e992947ceb3"
+"native-tool-provenance.json" = "a304966591e88c1b90ff7a3021a923093d965e01b2de8349e98910ac8ac7e4b0"
+"workflow-provenance.json" = "454feb9c96dda61d68e43672b8b15e55e7f3bae6c3319020706af5555e8b1df3"
+
+[sizes]
+"native-tool-provenance.json" = 8246

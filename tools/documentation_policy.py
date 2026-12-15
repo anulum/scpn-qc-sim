@@ -55,6 +55,9 @@ API_MODULES = frozenset(
     {
         "ci_shards",
         "shard_observations",
+        "foundation_facts",
+        "foundation_pins",
+        "check_shared_tools",
         "check_repository_metadata",
         "check_source_provenance",
         "bootstrap_native_tools",

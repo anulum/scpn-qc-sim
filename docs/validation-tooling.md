@@ -216,6 +216,24 @@ Every decision guard of the package is removed, flipped at its comparison bounda
 
 ::: guard_mutation
 
+## Shared foundation tools
+
+The repository tools that every foundation shares are one release, kept in the Quantum group's foundation tools
+source and copied here unchanged. What makes them this repository's own is data in `tools/foundation.toml`: the
+repository's name and scope, its code folders, the schedule of its weekly Scorecard run, and the digests and sizes of
+the receipts the tools pin. `tools/shared-tools.json` names the release and the digest of each of its files.
+
+- `make` preflight runs `shared-tools`, which refuses any shared file that differs from its release (only the
+  repository's name in the header line belongs to the repository), a missing file and a malformed manifest;
+- and `foundation-pins`, which refuses a pinned receipt digest or size that no longer matches the receipt.
+  `python tools/foundation_pins.py --root . --write` brings every pin to its fixed point after a receipt changes.
+
+::: foundation_facts
+
+::: foundation_pins
+
+::: check_shared_tools
+
 ## Preflight orchestration
 
 The full command is intended for CI or an explicitly reserved pre-push environment:

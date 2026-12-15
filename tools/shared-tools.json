@@ -1,0 +1,15 @@
+{
+  "files": {
+    "tests/test_check_shared_tools.py": "ca9cc5dbb1dd0d0497c1c137fe4baaf95dff721f1e27b8faed8bf15bdce9cf1e",
+    "tests/test_foundation_facts.py": "d8afe3f1f7065b21565eb270a217ec38659a69524668f2a53e7fe546955520c1",
+    "tests/test_foundation_pins.py": "1d58229050a688e23067a6fdc6d77a976d4a35935dfeed742a1d0a4c478d5c91",
+    "tools/bootstrap_native_tools.py": "d985f053b69b80bda29c028ae3f853e5f935954e030ccb02f54fd7341d0e45ab",
+    "tools/check_dependency_alignment.py": "f805d2137e269b53fcc22a68be3703225bccd86f461604ff5aa78c0ef5cc2839",
+    "tools/check_shared_tools.py": "d7b600e06a4cdd80ee823bdc12c0ef4437aeff26d82010591812494a20337269",
+    "tools/foundation_facts.py": "05ec108b5dce5fac17133d3fc0912bf1ebc91d8adc686b90a9e501d2c172c68b",
+    "tools/foundation_pins.py": "32dd7779471bbdd278ea5c5cdf4d94e188c9fdbdfa1405baf905907dc866d58c",
+    "tools/workflow_rules.py": "9ed8adab0aaed661ec1714309dfb6a81eae12e24055536b383072791e6f915d8"
+  },
+  "release": "0.2.0",
+  "source": "anulum/scpn-qc-foundation-tools"
+}

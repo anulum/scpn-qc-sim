@@ -12,9 +12,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from check_repository_metadata import SCOPE
+from foundation_facts import FACTS
 
-PROVENANCE_SHA256 = "454feb9c96dda61d68e43672b8b15e55e7f3bae6c3319020706af5555e8b1df3"
+PROVENANCE_SHA256 = FACTS.pin("workflow-provenance.json")
 ROLES = {
     "ci.yml": "correctness",
     "pre-commit.yml": "hook-parity",
@@ -45,7 +45,7 @@ PUBLICATION_ACTION = "ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee95
 PUBLICATION_SCOPE = "$" + "{{ github.event.repository.private == false }}"
 PUBLICATION_TRIGGERS: dict[str, object] = {
     "push": {"branches": ["main"]},
-    "schedule": [{"cron": "48 4 * * 1"}],
+    "schedule": [{"cron": FACTS.scorecard_cron}],
 }
 PUBLICATION_STEPS: list[dict[str, object]] = [
     HARDEN_STEP,
@@ -156,7 +156,7 @@ def _upload(name: str, artifact: str, path: str) -> dict[str, object]:
 
 
 _REJECTION_ENVIRONMENT = {
-    "SCPN_QC_SIM_REJECTION_PYTHON": _expression("github.workspace")
+    FACTS.rejection_variable: _expression("github.workspace")
     + "/.tool-cache/python-rejection/bin/python"
 }
 _SETUP_STEPS: list[dict[str, object]] = [
@@ -404,7 +404,7 @@ class WorkflowReport:
         """Return the named workflow-policy report without an execution verdict."""
         return {
             "gate": "workflow_policy",
-            "scope": SCOPE,
+            "scope": FACTS.scope,
             "status": {0: "pass", 2: "refused", 3: "unavailable", 4: "invalid"}[self.exit_code],
             "reasons": [{"path": x.path, "code": x.code} for x in self.reasons],
         }
@@ -426,7 +426,7 @@ def _action_valid(action: str, inputs: object) -> bool:
             "languages": "python",
             "build-mode": "none",
             "tools": ".tool-cache/codeql/bundle.tar.gz",
-            "config": "paths:\n  - src\n  - tools\n  - tests",
+            "config": "\n".join(["paths:", *(f"  - {path}" for path in FACTS.code_paths)]),
             "ram": 4096,
             "threads": 2,
         }
