@@ -327,7 +327,10 @@ def test_shard_evidence_identity_is_verified(pytester: pytest.Pytester, tmp_path
     first = reports / f"shard-report-{RUN_ID}-1-0/observations.jsonl"
     second = reports / f"shard-report-{RUN_ID}-1-1/observations.jsonl"
     original = first.read_text()
-    head, _, body = original.partition("\n")
+    lines = original.splitlines()
+    head = "\n".join(lines[:3])
+    finished = lines[-1]
+    body = "".join(line + "\n" for line in lines[3:-1])
     rows = [json.loads(line) for line in body.splitlines()]
     foreign = [{**rows[0], "file": "tests/test_alpha.py"}]
     variants = [
@@ -335,12 +338,13 @@ def test_shard_evidence_identity_is_verified(pytester: pytest.Pytester, tmp_path
         (json.dumps({**rows[0], "outcome": "failed"}), "test_failed"),
         (json.dumps({**rows[0], "outcome": "skipped"}), "test_skipped"),
         (body + body, "duplicate_observation"),
-        ("", "planned_module_not_observed"),
+        ("", "case_lifecycle_incomplete"),
         ("not json\n", "observations_malformed"),
         (json.dumps({**rows[0], "when": "other"}), "observations_malformed"),
     ]
     for text, code in variants:
-        first.write_text(head + "\n" + text)
+        phases = text.rstrip("\n") + "\n" if text else ""
+        first.write_text(head + "\n" + phases + finished + "\n")
         with pytest.raises(ShardRefusal) as refused:
             verify_shards(root, plan_dir, reports, RUN_ID, 1)
         assert refused.value.code == code
@@ -349,7 +353,8 @@ def test_shard_evidence_identity_is_verified(pytester: pytest.Pytester, tmp_path
         verify_shards(root, plan_dir, reports, RUN_ID, 1)
     assert undecodable.value.code == "observations_malformed"
     first.write_text(original)
-    second.write_text(second.read_text() + body)
+    second_lines = second.read_text().splitlines()
+    second.write_text("\n".join(second_lines[:-1]) + "\n" + body + second_lines[-1] + "\n")
     with pytest.raises(ShardRefusal) as across:
         verify_shards(root, plan_dir, reports, RUN_ID, 1)
     assert across.value.code == "observation_outside_batch"
@@ -436,6 +441,123 @@ def test_checks_report_must_be_the_sharded_scope_with_every_check_passed(tmp_pat
         with pytest.raises(ShardRefusal) as refused:
             verify_checks_report(tmp_path / "other.json")
         assert refused.value.code == "checks_report_not_selected"
+
+
+def test_checks_report_refuses_a_result_that_contradicts_itself(tmp_path: Path) -> None:
+    """Refuse a pass with a failing exit code or code, and a deferral that is not the shards'."""
+    full = json.loads(_checks_report(tmp_path / "pass.json").read_text())
+    first = 0 if full["checks"][0]["name"] != "tests" else 1
+    tests = next(index for index, item in enumerate(full["checks"]) if item["name"] == "tests")
+    changes: list[tuple[int, dict[str, object]]] = [
+        (first, {"exit_code": 2}),
+        (first, {"exit_code": False}),
+        (first, {"code": "check_failed"}),
+        (first, {"exit_code": None}),
+        (tests, {"code": "check_passed"}),
+        (tests, {"exit_code": 1}),
+    ]
+    for index, change in changes:
+        document = json.loads(json.dumps(full))
+        document["checks"][index].update(change)
+        (tmp_path / "contradiction.json").write_text(json.dumps(document))
+        with pytest.raises(ShardRefusal) as refused:
+            verify_checks_report(tmp_path / "contradiction.json")
+        assert refused.value.code == "check_not_passed"
+
+
+def _stream(path: Path) -> tuple[list[str], list[dict[str, object]], str]:
+    lines = path.read_text().splitlines()
+    return lines[:3], [json.loads(line) for line in lines[3:-1]], lines[-1]
+
+
+def _write_stream(path: Path, head: list[str], rows: list[dict[str, object]], last: str) -> None:
+    path.write_text("".join(line + "\n" for line in [*head, *map(json.dumps, rows), last]))
+
+
+def test_every_collected_case_must_complete_once_in_order(
+    pytester: pytest.Pytester, tmp_path: Path
+) -> None:
+    """Refuse a missing case, a missing teardown, swapped phases and phases of an uncollected case."""
+    root = _repository(pytester)
+    plan_dir, reports = tmp_path / "plan", tmp_path / "reports"
+    plan(root, 2, tmp_path / "absent.json", plan_dir)
+    _run_shards(pytester, plan_dir, reports, 1)
+    verify_shards(root, plan_dir, reports, RUN_ID, 1)
+    target = reports / f"shard-report-{RUN_ID}-1-0/observations.jsonl"
+    original = target.read_text()
+    head, rows, last = _stream(target)
+    collected = json.loads(head[2])["collected"]
+    assert isinstance(collected, list) and len(collected) >= 2
+    final = collected[-1]
+    without_case = [row for row in rows if row["nodeid"] != final]
+    without_teardown = [
+        row for row in rows if not (row["nodeid"] == final and row["when"] == "teardown")
+    ]
+    swapped = [*rows]
+    swapped[0], swapped[1] = swapped[1], swapped[0]
+    stranger = [*rows, {**rows[0], "nodeid": f"{rows[0]['nodeid']}[other]"}]
+    twice = [*head[:2], json.dumps({"collected": [*collected, collected[0]]})]
+    variants = [
+        (head, without_case, "case_lifecycle_incomplete"),
+        (head, without_teardown, "case_lifecycle_incomplete"),
+        (head, swapped, "case_lifecycle_incomplete"),
+        (head, stranger, "observation_not_collected"),
+        (twice, rows, "duplicate_collection"),
+        ([*head[:2], json.dumps({"collected": []})], [], "planned_module_not_observed"),
+    ]
+    for lines, body, code in variants:
+        _write_stream(target, lines, body, last)
+        with pytest.raises(ShardRefusal) as refused:
+            verify_shards(root, plan_dir, reports, RUN_ID, 1)
+        assert refused.value.code == code
+    target.write_text(original)
+
+
+def test_a_shard_must_finish_unnarrowed_with_its_own_collection(
+    pytester: pytest.Pytester, tmp_path: Path
+) -> None:
+    """Refuse an unfinished or failed session, a narrowing option and a foreign collected case."""
+    root = _repository(pytester)
+    plan_dir, reports = tmp_path / "plan", tmp_path / "reports"
+    plan(root, 2, tmp_path / "absent.json", plan_dir)
+    _run_shards(pytester, plan_dir, reports, 1)
+    target = reports / f"shard-report-{RUN_ID}-1-0/observations.jsonl"
+    head, rows, last = _stream(target)
+    selection = json.loads(head[1])["selection"]
+    assert isinstance(selection, dict)
+    profile = head[0]
+
+    def selected(**changes: object) -> list[str]:
+        return [profile, json.dumps({"selection": {**selection, **changes}}), head[2]]
+
+    foreign = [profile, head[1], json.dumps({"collected": ["tests/test_elsewhere.py::test_x"]})]
+    variants: list[tuple[list[str], str, str]] = [
+        (head, json.dumps({"finished": 1}), "shard_not_finished"),
+        (head, json.dumps(rows[-1]), "shard_not_finished"),
+        (head, json.dumps({"finished": "0"}), "observations_malformed"),
+        (selected(deselect=["tests/test_alpha.py::test_one"]), last, "shard_selection_narrowed"),
+        (selected(keyword="one"), last, "shard_selection_narrowed"),
+        (selected(max_fail=1), last, "shard_selection_narrowed"),
+        (selected(max_fail="1"), last, "observations_malformed"),
+        (selected(deselect=[1]), last, "observations_malformed"),
+        (selected(extra=True), last, "observations_malformed"),
+        (selected(last_failed="no"), last, "observations_malformed"),
+        ([profile, json.dumps({"selection": []}), head[2]], last, "observations_malformed"),
+        ([profile, head[1], json.dumps({"collected": [1]})], last, "observations_malformed"),
+        ([profile, head[1], json.dumps({"collected": "x"})], last, "observations_malformed"),
+        ([profile, head[1], "not json"], last, "observations_malformed"),
+        ([profile, json.dumps({"other": 1}), head[2]], last, "observations_malformed"),
+        (foreign, last, "collection_outside_batch"),
+    ]
+    for lines, final, code in variants:
+        _write_stream(target, lines, rows, final)
+        with pytest.raises(ShardRefusal) as refused:
+            verify_shards(root, plan_dir, reports, RUN_ID, 1)
+        assert refused.value.code == code
+    target.write_text(profile + "\n" + head[1] + "\n")
+    with pytest.raises(ShardRefusal) as short:
+        verify_shards(root, plan_dir, reports, RUN_ID, 1)
+    assert short.value.code == "shard_not_finished"
 
 
 def test_cli_reports_every_command_and_refusal(pytester: pytest.Pytester, tmp_path: Path) -> None:

@@ -255,12 +255,17 @@ wall time instead of the sum:
 - each test shard first builds the native documentation site that the documentation tests inspect, as the serial
   preflight's documentation check does before its tests, then runs exactly its planned modules under coverage and
   records every test phase with the file that defines the test; its observations open with the interpreter
-  profile (optimisation level, pytest's assertion mode, Python and pytest versions and loaded plugins), and an
-  optimised interpreter is refused before any test, because pytest turns its configuration warning into an error;
+  profile (optimisation level, pytest's assertion mode, Python and pytest versions and loaded plugins), then
+  state the options that could narrow the run and every collected case, and close with the session's exit
+  status; an optimised interpreter is refused before any test, because pytest turns its configuration warning
+  into an error;
 - the combine job states full acceptance only after it verifies the evidence: the checks report passed in the
-  sharded scope, every shard observed exactly its planned modules, each test once and none outside its batch, with
-  no failure or skip, every shard ran under the same normal profile (no optimisation, assertion rewriting), and
-  the raw coverage data of all shards combines to 100 %;
+  sharded scope, each check stating pass, check_passed and exit code zero and only tests deferred to the
+  shards; every shard finished with exit status zero, ran without a deselection, keyword, marker, last-failed,
+  failed-first or maximum-failure option, observed exactly its planned modules and collected no case outside its
+  batch; every collected case has exactly one passed setup, call and teardown, in that order, and no phase is
+  reported for a case that was not collected; every shard ran under the same normal profile (no optimisation,
+  assertion rewriting); and the raw coverage data of all shards combines to 100 %;
 - on pushes to main a record job folds the verified durations into the timing record for the next plan.
 
 The plan warns when its projected slowest shard exceeds the target, naming the shard count that would fit and any

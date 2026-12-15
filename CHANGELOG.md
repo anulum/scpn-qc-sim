@@ -26,6 +26,13 @@ SCPN-QC-SIM — repository foundation
 
 ### Changed
 
+- Combining the CI test shards now requires complete evidence for every case. Each shard records the options
+  that could narrow its run, every collected case and its exit status. The combine and record jobs refuse a shard
+  that did not finish cleanly or ran with a deselection, keyword, marker, last-failed, failed-first or
+  maximum-failure option, and any collected case without exactly one passed setup, call and teardown in that
+  order, as well as a phase of a case that was not collected. The checks report must state pass, check_passed and
+  exit code zero for every check, and only the tests may be deferred to the shards. Previously a missing case, a
+  missing teardown, swapped phases or a check that contradicted itself could still combine to 100 % coverage.
 - Guard mutation is requalified. Every tracked source module is discovered, and a guarded module
   missing from the expectations, or listed twice, is refused. Each test selection must pass unmutated
   on its own before its mutants run. A mutant counts as killed only when a test call that passed

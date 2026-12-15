@@ -9,9 +9,11 @@
 
 Loaded with ``-p shard_observations --shard-observations=PATH``. The first line is
 the shard's interpreter profile: the optimisation level, pytest's assertion mode,
-the Python and pytest versions and the loaded plugin distributions. Each further
-line names the node id, the file that defines the test, the phase, the outcome and
-the duration. The defining file is the one pytest reports for the test function
+the Python and pytest versions and the loaded plugin distributions. The next line
+states the selection options, so that the combine job can refuse a narrowed run, and
+then the node ids pytest collected. Each further line names the node id, the file
+that defines the test, the phase, the outcome and the duration. The last line is the
+session's exit status; a stream without it did not finish. The defining file is the one pytest reports for the test function
 itself, so a test re-exported into a module of the shard from another module is
 attributed to the module that defines it, and the combine job refuses it as outside
 the batch. Without the option the plugin records nothing.
@@ -57,6 +59,31 @@ def interpreter_profile(config: pytest.Config) -> dict[str, object]:
     }
 
 
+def selection_options(config: pytest.Config) -> dict[str, object]:
+    """Return the options that could narrow which collected cases run.
+
+    Parameters
+    ----------
+    config : pytest.Config
+        The session's configuration.
+
+    Returns
+    -------
+    dict
+        ``deselect`` (list), ``keyword`` and ``markexpr`` (strings), ``last_failed``
+        and ``failed_first`` (booleans) and ``max_fail`` (integer, zero for no limit)
+        as pytest resolved them, including any from the configuration file.
+    """
+    return {
+        "deselect": [str(item) for item in config.getoption("deselect") or []],
+        "keyword": str(config.getoption("keyword") or ""),
+        "markexpr": str(config.getoption("markexpr") or ""),
+        "last_failed": bool(config.getoption("lf", default=False)),
+        "failed_first": bool(config.getoption("failedfirst", default=False)),
+        "max_fail": int(config.getoption("maxfail", default=0) or 0),
+    }
+
+
 class ShardRecorder:
     """Write the shard's profile, then one JSON line for every test phase report.
 
@@ -77,6 +104,33 @@ class ShardRecorder:
             json.dumps({"profile": profile}, sort_keys=True) + "\n", encoding="utf-8"
         )
 
+    def _write(self, row: dict[str, object]) -> None:
+        with self.path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(row, sort_keys=True) + "\n")
+
+    def pytest_collection_finish(self, session: pytest.Session) -> None:
+        """Write the selection options, then every collected node id in order.
+
+        Parameters
+        ----------
+        session : pytest.Session
+            The session whose collection finished.
+        """
+        self._write({"selection": selection_options(session.config)})
+        self._write({"collected": [item.nodeid for item in session.items]})
+
+    def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
+        """Write the session's exit status as the last line.
+
+        Parameters
+        ----------
+        session : pytest.Session
+            The finishing session.
+        exitstatus : int
+            Pytest's exit status.
+        """
+        self._write({"finished": int(exitstatus)})
+
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         """Write the report's node id, defining file, phase, outcome and duration.
 
@@ -85,18 +139,15 @@ class ShardRecorder:
         report : pytest.TestReport
             The report of one setup, call or teardown phase.
         """
-        line = json.dumps(
+        self._write(
             {
                 "nodeid": report.nodeid,
                 "file": report.location[0],
                 "when": report.when,
                 "outcome": report.outcome,
                 "duration": report.duration,
-            },
-            sort_keys=True,
+            }
         )
-        with self.path.open("a", encoding="utf-8") as stream:
-            stream.write(line + "\n")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

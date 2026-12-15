@@ -56,6 +56,15 @@ CHECKS_SCOPE = "full_preflight_without_tests"
 PHASES = {"setup", "call", "teardown"}
 PROFILE_KEYS = {"python_optimize", "assert_mode", "python", "pytest", "plugins"}
 NORMAL_ASSERT_MODE = "rewrite"
+NEUTRAL_SELECTION: dict[str, object] = {
+    "deselect": [],
+    "keyword": "",
+    "markexpr": "",
+    "last_failed": False,
+    "failed_first": False,
+    "max_fail": 0,
+}
+LIFECYCLE = [("setup", "passed"), ("call", "passed"), ("teardown", "passed")]
 
 
 class ShardRefusal(Exception):
@@ -399,7 +408,74 @@ def _profile(line: str, name: str) -> dict[str, object]:
     return profile
 
 
-def _observations(path: Path, name: str) -> tuple[dict[str, object], list[Observation]]:
+@dataclass(frozen=True)
+class ShardStream:
+    """Everything one shard recorded: profile, selection, collection, phases and exit status.
+
+    Parameters
+    ----------
+    profile : dict
+        The interpreter profile.
+    selection : dict
+        The options that could narrow the run, as pytest resolved them.
+    collected : list of str
+        Node ids pytest collected, in order.
+    rows : list of Observation
+        Every phase report.
+    finished : int
+        The session's exit status.
+    """
+
+    profile: dict[str, object]
+    selection: dict[str, object]
+    collected: list[str]
+    rows: list[Observation]
+    finished: int
+
+
+def _single(line: str, key: str, name: str) -> object:
+    try:
+        row = json.loads(line)
+    except ValueError as error:
+        raise ShardRefusal(name, "observations_malformed") from error
+    if not isinstance(row, dict) or set(row) != {key}:
+        raise ShardRefusal(name, "observations_malformed")
+    return row[key]
+
+
+def _selection(line: str, name: str) -> dict[str, object]:
+    value = _single(line, "selection", name)
+    if (
+        not isinstance(value, dict)
+        or set(value) != set(NEUTRAL_SELECTION)
+        or not isinstance(value["deselect"], list)
+        or not all(isinstance(item, str) for item in value["deselect"])
+        or not all(isinstance(value[key], str) for key in ("keyword", "markexpr"))
+        or not all(type(value[key]) is bool for key in ("last_failed", "failed_first"))
+        or type(value["max_fail"]) is not int
+    ):
+        raise ShardRefusal(name, "observations_malformed")
+    return value
+
+
+def _collected(line: str, name: str) -> list[str]:
+    value = _single(line, "collected", name)
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ShardRefusal(name, "observations_malformed")
+    return value
+
+
+def _finished(line: str, name: str) -> int:
+    try:
+        value = _single(line, "finished", name)
+    except ShardRefusal as error:
+        raise ShardRefusal(name, "shard_not_finished") from error
+    if type(value) is not int:
+        raise ShardRefusal(name, "observations_malformed")
+    return value
+
+
+def _observations(path: Path, name: str) -> ShardStream:
     try:
         text = _read_bytes(path, name).decode("utf-8")
     except UnicodeDecodeError as error:
@@ -408,8 +484,13 @@ def _observations(path: Path, name: str) -> tuple[dict[str, object], list[Observ
     if not lines:
         raise ShardRefusal(name, "shard_profile_missing")
     profile = _profile(lines[0], name)
+    if len(lines) < 4:
+        raise ShardRefusal(name, "shard_not_finished")
+    selection = _selection(lines[1], name)
+    collected = _collected(lines[2], name)
+    finished = _finished(lines[-1], name)
     rows: list[Observation] = []
-    for line in lines[1:]:
+    for line in lines[3:-1]:
         try:
             row = json.loads(line)
         except ValueError as error:
@@ -425,17 +506,34 @@ def _observations(path: Path, name: str) -> tuple[dict[str, object], list[Observ
         ):
             raise ShardRefusal(name, "observations_malformed")
         rows.append(Observation(**row))
-    return profile, rows
+    return ShardStream(profile, selection, collected, rows, finished)
+
+
+def _lifecycle(name: str, stream: ShardStream) -> None:
+    """Require exactly one passed setup, call and teardown, in order, for every collected case."""
+    if len(stream.collected) != len(set(stream.collected)):
+        raise ShardRefusal(name, "duplicate_collection")
+    phases: dict[str, list[tuple[str, str]]] = {}
+    for row in stream.rows:
+        if row.nodeid not in phases and row.nodeid not in stream.collected:
+            raise ShardRefusal(name, "observation_not_collected")
+        phases.setdefault(row.nodeid, []).append((row.when, row.outcome))
+    for nodeid in stream.collected:
+        if phases.get(nodeid) != LIFECYCLE:
+            raise ShardRefusal(name, "case_lifecycle_incomplete")
 
 
 def verify_shards(
     root: Path, plan_dir: Path, reports: Path, run_id: int, attempt: int
 ) -> tuple[list[list[str]], list[list[Observation]], dict[str, object]]:
-    """Prove every shard observed exactly its planned modules, each test once, all passed.
+    """Prove every shard ran exactly its planned modules and every collected case completely.
 
     Every shard's observations must open with an interpreter profile. A shard without
     one, a shard run optimised or without pytest's assertion rewriting, and shards
-    whose profiles differ are refused.
+    whose profiles differ are refused. A shard must finish with exit status zero and
+    run with no narrowing option; every case it collected belongs to its batch, is
+    and has exactly one passed setup, call and teardown, in
+    that order; and no phase is reported for a case it did not collect.
 
     Parameters
     ----------
@@ -467,7 +565,15 @@ def verify_shards(
     profiles: list[dict[str, object]] = []
     for index, batch in enumerate(shards):
         name = f"shard-report-{run_id}-{attempt}-{index}"
-        profile, rows = _observations(reports / name / "observations.jsonl", name)
+        stream = _observations(reports / name / "observations.jsonl", name)
+        profile, rows = stream.profile, stream.rows
+        if stream.finished != 0:
+            raise ShardRefusal(name, "shard_not_finished")
+        if stream.selection != NEUTRAL_SELECTION:
+            raise ShardRefusal(name, "shard_selection_narrowed")
+        if any(nodeid.split("::")[0] not in batch for nodeid in stream.collected):
+            raise ShardRefusal(name, "collection_outside_batch")
+
         if profile["python_optimize"] != 0 or profile["assert_mode"] != NORMAL_ASSERT_MODE:
             raise ShardRefusal(name, "shard_profile_abnormal")
         if profiles and profile != profiles[0]:
@@ -482,6 +588,7 @@ def verify_shards(
         calls = [row.nodeid for row in rows if row.when == "call"]
         if len(calls) != len(set(calls)):
             raise ShardRefusal(name, "duplicate_observation")
+        _lifecycle(name, stream)
         if {row.file for row in rows if row.when == "call"} != set(batch):
             raise ShardRefusal(name, "planned_module_not_observed")
         observed.append(rows)
@@ -490,6 +597,10 @@ def verify_shards(
 
 def verify_checks_report(path: Path) -> None:
     """Prove the repository checks ran in the sharded scope and every one passed.
+
+    Every check but ``tests`` must state ``pass`` with ``check_passed`` and the integer
+    exit code zero; ``tests`` must state ``deferred`` with ``deferred_to_test_shards``
+    and exit code zero. A result that contradicts itself is refused.
 
     Parameters
     ----------
@@ -509,8 +620,17 @@ def verify_checks_report(path: Path) -> None:
     ):
         raise ShardRefusal("checks", "checks_report_not_selected")
     for item in document["checks"]:
-        expected = "deferred" if item["name"] == "tests" else "pass"
-        if item.get("status") != expected:
+        deferred = item["name"] == "tests"
+        status, code = (
+            ("deferred", "deferred_to_test_shards") if deferred else ("pass", "check_passed")
+        )
+        exit_code = item.get("exit_code")
+        if (
+            item.get("status") != status
+            or item.get("code") != code
+            or type(exit_code) is not int
+            or exit_code != 0
+        ):
             raise ShardRefusal("checks", "check_not_passed")
 
 
