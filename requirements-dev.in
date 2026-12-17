@@ -47,4 +47,4 @@ zizmor==1.33.1
 poetry-core==2.5.0
 
 # Parallel execution for the real public-boundary test suite.
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
