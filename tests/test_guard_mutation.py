@@ -13,6 +13,9 @@ its weak tests are the negative control that the gate must refuse.
 
 from __future__ import annotations
 
+import ast
+import dataclasses
+import hashlib
 import io
 import json
 import os
@@ -20,12 +23,13 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 import guard_mutation
 from capability_grounding import tracked_files
+from command_runner import ChildUnavailableError
 from guard_mutation import Mutant, enumerate_guards, generate_mutants, main, run_mutation
 from repository_policy import InventoryIssue
 from wheel_boundary import BoundaryIssue
@@ -110,6 +114,12 @@ def outside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "repository"
 
 
+def _run_mutation(root: Path, **keywords: Any) -> tuple[tuple[BoundaryIssue, ...], dict[str, Any]]:
+    """Run the gate and give its facts the loose type the assertions read them with."""
+    issues, facts = run_mutation(root, **keywords)
+    return issues, cast(dict[str, Any], facts)
+
+
 def _codes(result: tuple[tuple[BoundaryIssue, ...], dict[str, object]]) -> set[str]:
     return {issue.code for issue in result[0]}
 
@@ -167,14 +177,14 @@ class Box:
     }
     assert "if False:\n    raise SystemExit" in mutants["remove2"]
     assert "if item not in key or not item:" in mutants["compare0.0:In->NotIn7"]
-    assert "if item in key and (not item):" in mutants["boolop0:Or->And7"]
+    assert "if item in key and not item:" in mutants["boolop0:Or->And7"]
     assert "item >= 4" in mutants["literal1.0:+19"]
     assert "key < 2" in mutants["compare0.0:LtE->Lt12"]
 
 
 def test_strong_tests_kill_every_mutant(outside: Path) -> None:
     """Pass when every mutant is killed, with the default worker count."""
-    issues, facts = run_mutation(make_repository(outside), python=PYTHON)
+    issues, facts = _run_mutation(make_repository(outside), python=PYTHON)
     assert issues == ()
     assert facts["mutants"] == 12
     assert facts["outcomes"] == {"KILLED": 12}
@@ -183,7 +193,7 @@ def test_strong_tests_kill_every_mutant(outside: Path) -> None:
 
 def test_negative_control_weak_tests_fail_the_gate(outside: Path) -> None:
     """Refuse surviving mutants of deliberately weak tests."""
-    issues, facts = run_mutation(make_repository(outside, WEAK), python=PYTHON, workers=4)
+    issues, facts = _run_mutation(make_repository(outside, WEAK), python=PYTHON, workers=4)
     assert {issue.code for issue in issues} == {"mutant_survived"}
     outcomes = facts["outcomes"]
     assert isinstance(outcomes, dict)
@@ -196,14 +206,8 @@ def test_reviewed_equivalent_is_accepted(outside: Path) -> None:
         '"ok", "ok", "ok", "big"', '"ok", "ok", "big"'
     )
     survivor = "src/pkg/mod.py::check#1::compare0.0:Gt->GtE"
-    allow = [
-        {
-            "mutant_id": survivor,
-            "justification": "check(10) is untested here",
-            "reviewer": "fixture",
-        }
-    ]
-    issues, facts = run_mutation(
+    allow = [_entry(survivor, "check(10) is untested here")]
+    issues, facts = _run_mutation(
         make_repository(outside, without_ten, equivalents=allow), python=PYTHON, workers=4
     )
     report = facts["report"]
@@ -246,8 +250,30 @@ def test_no_guards_is_a_vacuous_run(outside: Path) -> None:
     assert _codes(run_mutation(repository, python=PYTHON)) == {"no_mutants"}
 
 
+def _stage(root: Path) -> None:
+    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=root, check=True, timeout=30)
+
+
 def _write(root: Path, name: str, value: object) -> None:
+    """Write a fixture file and stage it, so that the index the gate uses holds it."""
     (root / name).write_text(json.dumps(value), encoding="utf-8")
+    _stage(root)
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _entry(mutant_id: str, justification: str = "fixture", module: str = MODULE) -> dict[str, str]:
+    """Return an allowlist entry bound to the mutant's id and both digests."""
+    (mutant,) = [m for m in generate_mutants("src/pkg/mod.py", module) if m.mutant_id == mutant_id]
+    return {
+        "mutant_id": mutant_id,
+        "justification": justification,
+        "reviewer": "fixture",
+        "source_sha256": _digest(module),
+        "mutant_sha256": _digest(mutant.source),
+    }
 
 
 @pytest.mark.parametrize(
@@ -269,6 +295,21 @@ def _write(root: Path, name: str, value: object) -> None:
         (
             guard_mutation.EQUIVALENTS,
             {"equivalents": [{"mutant_id": "x", "justification": "j", "reviewer": "r"}]},
+            "equivalents_invalid",
+        ),
+        (
+            guard_mutation.EQUIVALENTS,
+            {
+                "equivalents": [
+                    {
+                        "mutant_id": "x",
+                        "justification": "j",
+                        "reviewer": "r",
+                        "source_sha256": "0" * 64,
+                        "mutant_sha256": "0" * 64,
+                    }
+                ]
+            },
             "equivalent_unknown",
         ),
         (guard_mutation.EQUIVALENTS, [], "equivalents_invalid"),
@@ -285,9 +326,12 @@ def test_unavailable_inputs(outside: Path) -> None:
     """Report missing inputs and a missing module as unavailable."""
     repository = make_repository(outside)
     (repository / guard_mutation.EQUIVALENTS).unlink()
+    assert _codes(run_mutation(repository, python=PYTHON)) == {"worktree_differs_from_index"}
+    _stage(repository)
     assert _codes(run_mutation(repository, python=PYTHON)) == {"mutation_inputs_unavailable"}
     _write(repository, guard_mutation.EQUIVALENTS, {"equivalents": []})
     (repository / "src/pkg/mod.py").unlink()
+    _stage(repository)
     assert _codes(run_mutation(repository, python=PYTHON)) == {"module_unavailable", "no_mutants"}
 
 
@@ -460,13 +504,23 @@ def test_every_selection_passes_alone_and_names_unguarded_modules(outside: Path)
         outside, listed=[SECOND_MODULE], extra={"src/pkg/plain.py": "VALUE = 1\n"}
     )
     subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=30)
-    issues, facts = run_mutation(repository, python=PYTHON, workers=4)
+    issues, facts = _run_mutation(repository, python=PYTHON, workers=4)
     assert issues == ()
     assert facts["outcomes"] == {"KILLED": 16}
     assert facts["modules_without_guards"] == ["src/pkg/__init__.py", "src/pkg/plain.py"]
-    assert facts["selections"] == [
-        {"tests": ["tests/test_mod.py"], "collected": ["tests/test_mod.py::test_check"]},
-        {"tests": ["tests/test_other.py"], "collected": ["tests/test_other.py::test_other"]},
+    assert [
+        {k: row[k] for k in ("module", "tests", "collected")} for row in facts["selections"]
+    ] == [
+        {
+            "module": "src/pkg/mod.py",
+            "tests": ["tests/test_mod.py"],
+            "collected": ["tests/test_mod.py::test_check"],
+        },
+        {
+            "module": "src/pkg/other.py",
+            "tests": ["tests/test_other.py"],
+            "collected": ["tests/test_other.py::test_other"],
+        },
     ]
 
 
@@ -491,7 +545,7 @@ def _company(needs_company: None) -> None:
 def test_omitted_and_duplicated_modules_are_refused(outside: Path) -> None:
     """Refuse a guarded module missing from the expectations and a module listed twice."""
     omitted = _two_modules(outside, listed=[], extra={})
-    issues, facts = run_mutation(omitted, python=PYTHON)
+    issues, facts = _run_mutation(omitted, python=PYTHON)
     assert [(issue.path, issue.code) for issue in issues] == [
         ("src/pkg/other.py", "module_not_expected")
     ]
@@ -553,7 +607,7 @@ def test_side_effects_of_a_mutant_are_errors_never_kills(outside: Path, tests: s
     """Classify a teardown failure, a new skip and a changed collection as errors."""
     tests = tests.replace("import pytest\n", "from typing import Any\n\nimport pytest\n", 1)
     repository = make_repository(outside, tests)
-    issues, facts = run_mutation(repository, python=PYTHON, workers=4)
+    issues, facts = _run_mutation(repository, python=PYTHON, workers=4)
     report = facts["report"]
     assert isinstance(report, list)
     boundary = [entry for entry in report if entry["mutant_id"].endswith("compare0.0:Gt->GtE")]
@@ -561,101 +615,836 @@ def test_side_effects_of_a_mutant_are_errors_never_kills(outside: Path, tests: s
     assert "mutant_error" in {issue.code for issue in issues}
 
 
-RUN = guard_mutation.Run(
-    0, ("t::a",), (("t::a", "setup", "passed"), ("t::a", "call", "passed")), True
-)
-
-
-@pytest.mark.parametrize(
-    ("run", "outcome"),
-    [
-        (None, "ERROR"),
-        (guard_mutation.Run(0, ("t::a",), RUN.phases, False), "ERROR"),
-        (guard_mutation.Run(0, ("t::b",), RUN.phases, True), "ERROR"),
-        (RUN, "SURVIVED"),
-        (guard_mutation.Run(0, ("t::a",), RUN.phases[:1], True), "ERROR"),
-        (guard_mutation.Run(1, ("t::a",), RUN.phases, True), "ERROR"),
-        (
-            guard_mutation.Run(1, ("t::a",), (RUN.phases[0], ("t::a", "call", "failed")), True),
-            "KILLED",
-        ),
-        (
-            guard_mutation.Run(2, ("t::a",), (RUN.phases[0], ("t::a", "call", "failed")), True),
-            "ERROR",
-        ),
-        (
-            guard_mutation.Run(1, ("t::a",), (("t::a", "setup", "failed"),), True),
-            "ERROR",
-        ),
-    ],
-)
-def test_classification(run: guard_mutation.Run | None, outcome: str) -> None:
-    """Kill only on a call failure that passed unmutated with everything else unchanged."""
-    assert guard_mutation.classify(run, RUN) == outcome
-
-
-@pytest.mark.parametrize(
-    ("run", "admitted"),
-    [
-        (None, False),
-        (RUN, True),
-        (guard_mutation.Run(0, (), (), True), False),
-        (guard_mutation.Run(0, ("t::a",), (("t::a", "call", "failed"),), True), False),
-        (guard_mutation.Run(5, ("t::a",), RUN.phases, True), False),
-        (guard_mutation.Run(0, ("t::a",), RUN.phases, False), False),
-    ],
-)
-def test_baseline_admission(run: guard_mutation.Run | None, admitted: bool) -> None:
-    """Admit only a complete, passing unmutated run that collected cases."""
-    assert guard_mutation.baseline_admitted(run) is admitted
-
-
-@pytest.mark.parametrize(
-    ("lines", "expected"),
-    [
-        (
-            [
-                {"event": "collected", "ids": ["t::a"]},
-                {"event": "phase", "id": "t::a", "when": "call", "outcome": "passed"},
-                {"event": "finished", "status": 0},
-                [],
-            ],
-            guard_mutation.Run(0, ("t::a",), (("t::a", "call", "passed"),), True),
-        ),
-        ([{"event": "collected", "ids": ["t::a"]}], guard_mutation.Run(0, ("t::a",), (), False)),
-        (
-            [{"event": "collect_failed", "id": "t"}, {"event": "finished", "status": 2}],
-            guard_mutation.Run(0, (), (), False),
-        ),
-    ],
-)
-def test_event_records(tmp_path: Path, lines: list[object], expected: guard_mutation.Run) -> None:
-    """Read collection and phases; a collection failure or a missing finish is incomplete."""
+def _rec(code: int, records: list[object], tmp_path: Path) -> guard_mutation.Run | None:
     path = tmp_path / "events.jsonl"
-    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
-    assert guard_mutation._read_run(0, path) == expected
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    return guard_mutation._read_run(code, path)
 
 
-def test_unreadable_records_and_plugin_failure(tmp_path: Path) -> None:
+def _phase(name: str, when: str, outcome: str = "passed") -> dict[str, str]:
+    return {"event": "phase", "id": name, "when": when, "outcome": outcome}
+
+
+SOURCE_SHA = "a" * 64
+MUTANT_SHA = "b" * 64
+COLLECTED = {"event": "collected", "ids": ["a", "b"], "deselected": []}
+ENVIRONMENT = {
+    "event": "environment",
+    "plugins": ["pytest-x==1"],
+    "registered": ["main"],
+    "options": {"args": []},
+    "python": "3.13",
+}
+CASE_A = [_phase("a", w) for w in ("setup", "call", "teardown")]
+CASE_B = [_phase("b", w) for w in ("setup", "call", "teardown")]
+FAIL_A = [CASE_A[0], _phase("a", "call", "failed"), CASE_A[2]]
+
+
+def _end(target: str | None, status: int) -> list[dict[str, object]]:
+    return [
+        {"event": "target", "sha256": target, "registered": ["main"]},
+        {"event": "finished", "status": status},
+    ]
+
+
+# The ten event-protocol cases of the independent review, in this record format.
+PROTOCOL: list[tuple[str, int, list[object], str]] = [
+    ("complete", 0, [COLLECTED, ENVIRONMENT, *CASE_A, *CASE_B, *_end(MUTANT_SHA, 0)], "SURVIVED"),
+    ("kill", 1, [COLLECTED, ENVIRONMENT, *FAIL_A, *CASE_B, *_end(MUTANT_SHA, 1)], "KILLED"),
+    (
+        "missing_finish",
+        1,
+        [COLLECTED, ENVIRONMENT, *FAIL_A, *CASE_B, *_end(MUTANT_SHA, 1)][:-1],
+        "ERROR",
+    ),
+    ("wrong_status", 1, [COLLECTED, ENVIRONMENT, *FAIL_A, *CASE_B, *_end(MUTANT_SHA, 0)], "ERROR"),
+    (
+        "missing_teardown",
+        1,
+        [COLLECTED, ENVIRONMENT, *FAIL_A[:2], *CASE_B, *_end(MUTANT_SHA, 1)],
+        "ERROR",
+    ),
+    (
+        "missing_prefix",
+        1,
+        [
+            COLLECTED,
+            ENVIRONMENT,
+            CASE_B[0],
+            _phase("b", "call", "failed"),
+            CASE_B[2],
+            *_end(MUTANT_SHA, 1),
+        ],
+        "ERROR",
+    ),
+    (
+        "duplicate_call",
+        0,
+        [COLLECTED, ENVIRONMENT, *CASE_A, CASE_B[0], CASE_B[0], CASE_B[2], *_end(MUTANT_SHA, 0)],
+        "ERROR",
+    ),
+    ("wrong_order", 0, [COLLECTED, ENVIRONMENT, *CASE_B, *CASE_A, *_end(MUTANT_SHA, 0)], "ERROR"),
+    (
+        "trailing_array",
+        0,
+        [COLLECTED, ENVIRONMENT, *CASE_A, *CASE_B, *_end(MUTANT_SHA, 0), []],
+        "ERROR",
+    ),
+    (
+        "two_finishes",
+        0,
+        [
+            COLLECTED,
+            ENVIRONMENT,
+            *CASE_A,
+            *CASE_B,
+            *_end(MUTANT_SHA, 0),
+            {"event": "finished", "status": 0},
+        ],
+        "ERROR",
+    ),
+    (
+        "not_the_mutant",
+        1,
+        [COLLECTED, ENVIRONMENT, *FAIL_A, *CASE_B, *_end(SOURCE_SHA, 1)],
+        "ERROR",
+    ),
+    (
+        "strict_xpass",
+        1,
+        [
+            COLLECTED,
+            ENVIRONMENT,
+            CASE_A[0],
+            _phase("a", "call", "xpass_strict"),
+            CASE_A[2],
+            *CASE_B,
+            *_end(MUTANT_SHA, 1),
+        ],
+        "ERROR",
+    ),
+    (
+        "new_skip",
+        0,
+        [
+            COLLECTED,
+            ENVIRONMENT,
+            _phase("a", "setup", "skipped"),
+            CASE_A[2],
+            *CASE_B,
+            *_end(MUTANT_SHA, 0),
+        ],
+        "ERROR",
+    ),
+    (
+        "rewritten",
+        1,
+        [
+            COLLECTED,
+            ENVIRONMENT,
+            CASE_A[0],
+            _phase("a", "call", "rewritten"),
+            CASE_A[2],
+            *CASE_B,
+            *_end(MUTANT_SHA, 1),
+        ],
+        "ERROR",
+    ),
+    (
+        "plugin_drift",
+        0,
+        [
+            COLLECTED,
+            {**ENVIRONMENT, "registered": ["main", "conditional"]},
+            *CASE_A,
+            *CASE_B,
+            *_end(MUTANT_SHA, 0),
+        ],
+        "ERROR",
+    ),
+    (
+        "deselected",
+        0,
+        [{**COLLECTED, "deselected": ["c"]}, ENVIRONMENT, *CASE_A, *CASE_B, *_end(MUTANT_SHA, 0)],
+        "ERROR",
+    ),
+    (
+        "call_after_skipped_setup",
+        0,
+        [
+            COLLECTED,
+            ENVIRONMENT,
+            _phase("a", "setup", "skipped"),
+            CASE_A[1],
+            CASE_A[2],
+            *CASE_B,
+            *_end(MUTANT_SHA, 0),
+        ],
+        "ERROR",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "code", "records", "expected"), PROTOCOL, ids=[c[0] for c in PROTOCOL]
+)
+def test_event_protocol_and_classification(
+    tmp_path: Path, name: str, code: int, records: list[object], expected: str
+) -> None:
+    """Classify only a complete, ordered record; every protocol fault is an error, never a kill."""
+    reference = _rec(0, [COLLECTED, ENVIRONMENT, *CASE_A, *CASE_B, *_end(SOURCE_SHA, 0)], tmp_path)
+    assert reference is not None and guard_mutation.baseline_admitted(reference, SOURCE_SHA)
+    assert guard_mutation.classify(_rec(code, records, tmp_path), reference, MUTANT_SHA) == expected
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        '{"event": "collected", "ids": ["a"], "ids": ["b"]}',
+        '{"event": "other"}',
+        '{"event": "phase", "id": "a"}',
+        '{"event": "collected", "ids": ["a", "a"], "deselected": []}',
+        '{"event": "collected", "ids": [1], "deselected": []}',
+    ],
+)
+def test_malformed_records_are_incomplete(tmp_path: Path, line: str) -> None:
+    """Refuse duplicate keys, unknown events, missing fields and a malformed collection."""
+    path = tmp_path / "events.jsonl"
+    rest = [ENVIRONMENT, *CASE_A, *_end(SOURCE_SHA, 0)]
+    path.write_text(line + "\n" + "".join(json.dumps(r) + "\n" for r in rest), encoding="utf-8")
+    run = guard_mutation._read_run(0, path)
+    assert run is not None and not run.complete
+
+
+def test_malformed_values_are_incomplete(tmp_path: Path) -> None:
+    """Refuse an unknown phase, a non-string plugin list, a non-integer status and a stray phase."""
+    variants: list[list[object]] = [
+        [
+            {"event": "collected", "ids": ["a"], "deselected": []},
+            ENVIRONMENT,
+            _phase("a", "other"),
+            *_end(SOURCE_SHA, 0),
+        ],
+        [
+            {"event": "collected", "ids": ["a"], "deselected": []},
+            {**ENVIRONMENT, "plugins": [1]},
+            *CASE_A,
+            *_end(SOURCE_SHA, 0),
+        ],
+        [
+            {"event": "collected", "ids": ["a"], "deselected": []},
+            ENVIRONMENT,
+            *CASE_A,
+            {"event": "target", "sha256": 1, "registered": []},
+            {"event": "finished", "status": 0},
+        ],
+        [
+            {"event": "collected", "ids": ["a"], "deselected": []},
+            ENVIRONMENT,
+            *CASE_A,
+            *CASE_B,
+            *_end(SOURCE_SHA, 0),
+        ],
+        [
+            {"event": "collected", "ids": "a", "deselected": []},
+            ENVIRONMENT,
+            *CASE_A,
+            *_end(SOURCE_SHA, 0),
+        ],
+        [
+            {"event": "collected", "ids": ["a"], "deselected": []},
+            {**ENVIRONMENT, "plugins": "x"},
+            *CASE_A,
+            *_end(SOURCE_SHA, 0),
+        ],
+    ]
+    one = {"event": "collected", "ids": ["a"], "deselected": []}
+    variants += [
+        [one, {**ENVIRONMENT, "registered": "x"}, *CASE_A, *_end(SOURCE_SHA, 0)],
+        [
+            one,
+            ENVIRONMENT,
+            *CASE_A,
+            {"event": "target", "sha256": SOURCE_SHA, "registered": "x"},
+            {"event": "finished", "status": 0},
+        ],
+        [one, {**ENVIRONMENT, "options": []}, *CASE_A, *_end(SOURCE_SHA, 0)],
+        [
+            one,
+            ENVIRONMENT,
+            {"event": "phase", "id": 1, "when": "setup", "outcome": "passed"},
+            *_end(SOURCE_SHA, 0),
+        ],
+    ]
+    for records in variants:
+        run = _rec(0, records, tmp_path)
+        assert run is not None and not run.complete
+
+
+def test_unreadable_record_and_plugin_failure(tmp_path: Path) -> None:
     """Treat an unreadable record and a plugin that cannot be written as no run at all."""
-    (tmp_path / "events.jsonl").write_text("{broken\n", encoding="utf-8")
+    (tmp_path / "events.jsonl").write_bytes(b"\xff")
     assert guard_mutation._read_run(0, tmp_path / "events.jsonl") is None
     assert guard_mutation._read_run(0, tmp_path / "absent.jsonl") is None
     (tmp_path / "work").mkdir()
     (tmp_path / "work" / "plugin").write_text("not a folder", encoding="utf-8")
-    assert guard_mutation._run_tests(PYTHON, tmp_path, ["t.py"], tmp_path / "work") is None
+    assert guard_mutation._run_tests(PYTHON, tmp_path, ["t.py"], tmp_path / "work", "m.py") is None
 
 
-def test_inventory_needs_git(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Report an unavailable git query during module discovery."""
-    repository = make_repository(outside)
-    unavailable = iter([False, True])
+@pytest.mark.parametrize(
+    ("records", "code", "admitted"),
+    [
+        ([COLLECTED, ENVIRONMENT, *CASE_A, *CASE_B, *_end(SOURCE_SHA, 0)], 0, True),
+        ([COLLECTED, ENVIRONMENT, *CASE_A, *CASE_B, *_end(None, 0)], 0, False),
+        ([COLLECTED, ENVIRONMENT, *CASE_A, *CASE_B, *_end(MUTANT_SHA, 0)], 0, False),
+        (
+            [
+                COLLECTED,
+                ENVIRONMENT,
+                _phase("a", "setup", "skipped"),
+                CASE_A[2],
+                _phase("b", "setup", "skipped"),
+                CASE_B[2],
+                *_end(SOURCE_SHA, 0),
+            ],
+            0,
+            False,
+        ),
+        ([COLLECTED, ENVIRONMENT, *FAIL_A, *CASE_B, *_end(SOURCE_SHA, 1)], 1, False),
+        (
+            [
+                {"event": "collected", "ids": [], "deselected": []},
+                ENVIRONMENT,
+                *_end(SOURCE_SHA, 5),
+            ],
+            5,
+            False,
+        ),
+    ],
+)
+def test_baseline_admission(
+    tmp_path: Path, records: list[object], code: int, admitted: bool
+) -> None:
+    """Admit only a complete passing run of the unmutated module with at least one passed call."""
+    assert guard_mutation.baseline_admitted(_rec(code, records, tmp_path), SOURCE_SHA) is admitted
+    assert guard_mutation.baseline_admitted(None, SOURCE_SHA) is False
+
+
+# The real-runner scenarios of the independent review.
+NOTED = """# package note
+def check(value):
+    if value:
+        return 'yes'
+    return 'no'
+"""
+NOTED_TEST = (
+    "from pkg.mod import check\n\n\ndef test_guard() -> None:\n    assert check(False) == 'no'\n"
+)
+NOTED_GUARDS = [{"function": "check", "kind": "return", "count": 1}]
+
+
+def _noted(root: Path, tests: str = NOTED_TEST, module: str = NOTED, **keywords: Any) -> Path:
+    return make_repository(root, tests, module=module, guards=NOTED_GUARDS, **keywords)
+
+
+def test_review_weak_and_strong(outside: Path) -> None:
+    """Refuse the weak control's survivor; kill every mutant of the strong control."""
+    assert "mutant_survived" in _codes(run_mutation(_noted(outside), python=PYTHON, workers=1))
+    shutil.rmtree(outside)
+    strong = NOTED_TEST + "    assert check(True) == 'yes'\n"
+    issues, facts = _run_mutation(_noted(outside, strong), python=PYTHON, workers=1)
+    assert issues == () and set(facts["outcomes"]) == {"KILLED"}
+
+
+def test_review_index_mix_is_refused_before_planning(outside: Path) -> None:
+    """Refuse a checkout whose module differs from the index instead of killing against it."""
+    repository = _noted(outside, NOTED_TEST + "    assert check(True) == 'yes'\n")
+    (repository / "src/pkg/mod.py").write_text(NOTED.replace("'no'", "'changed'"), encoding="utf-8")
+    assert _codes(run_mutation(repository, python=PYTHON, workers=1)) == {
+        "worktree_differs_from_index"
+    }
+
+
+def test_review_changed_source_fails_its_baseline(outside: Path) -> None:
+    """Refuse a committed source its own tests reject, before any mutant."""
+    repository = _noted(outside, module=NOTED.replace("'no'", "'changed'"))
+    assert _codes(run_mutation(repository, python=PYTHON, workers=1)) == {"baseline_failed"}
+
+
+def test_review_a_line_only_test_kills_nothing(outside: Path) -> None:
+    """Keep comments and lines: a test that checks only a line number never kills a mutant."""
+    line_only = "from pkg.mod import check\n\n\ndef test_guard() -> None:\n    assert check.__code__.co_firstlineno == 2\n"
+    issues, facts = _run_mutation(_noted(outside, line_only), python=PYTHON, workers=1)
+    assert "KILLED" not in facts["outcomes"]
+    assert {issue.code for issue in issues} == {"mutant_survived"}
+    shutil.rmtree(outside)
+    normalized = _noted(outside, line_only, module=ast.unparse(ast.parse(NOTED)) + "\n")
+    assert _codes(run_mutation(normalized, python=PYTHON, workers=1)) == {"baseline_failed"}
+
+
+def test_review_inherited_options_and_skips_cannot_make_equivalents(
+    outside: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ignore inherited pytest options; refuse a selection whose every test is skipped."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", "--collect-only")
+    strong = NOTED_TEST + "    assert check(True) == 'yes'\n"
+    issues, facts = _run_mutation(_noted(outside, strong), python=PYTHON, workers=1)
+    assert issues == () and set(facts["outcomes"]) == {"KILLED"}
+    shutil.rmtree(outside)
+    skipped = "import pytest\n\n\n@pytest.mark.skip(reason='missing dependency')\ndef test_guard() -> None:\n    pass\n"
+    allow = [_entry(m.mutant_id, module=NOTED) for m in generate_mutants("src/pkg/mod.py", NOTED)]
+    assert _codes(
+        run_mutation(_noted(outside, skipped, equivalents=allow), python=PYTHON, workers=1)
+    ) == {"baseline_failed"}
+
+
+def test_review_strict_unexpected_pass_is_an_error(outside: Path) -> None:
+    """Never count a strict unexpected pass, caused by the mutant through a marker, as a kill."""
+    xpass = (
+        "import pytest\n\nfrom pkg.mod import check\n\n\n"
+        "def test_value() -> None:\n    assert check(False) == 'no'\n\n\n"
+        "@pytest.mark.xfail(condition=check(True) != 'yes', strict=True, reason='known')\n"
+        "def test_guard() -> None:\n    pass\n"
+    )
+    issues, facts = _run_mutation(_noted(outside, xpass), python=PYTHON, workers=1)
+    removed = [row for row in facts["report"] if row["mutant_id"].endswith("::remove")]
+    assert [row["outcome"] for row in removed] == ["ERROR"]
+
+
+def test_review_a_later_teardown_error_is_not_hidden(outside: Path) -> None:
+    """Run every case without fail-fast, so that a teardown error after the failure is seen."""
+    later = (
+        "import pytest\n\nfrom pkg.mod import check\n\n\n"
+        "def test_guard() -> None:\n    assert check(True) == 'yes'\n\n\n"
+        "@pytest.fixture\ndef tidy() -> Any:\n    yield\n    assert check(True) == 'yes'\n\n\n"
+        "def test_later(tidy: None) -> None:\n    pass\n"
+    ).replace("import pytest\n", "from typing import Any\n\nimport pytest\n", 1)
+    issues, facts = _run_mutation(_noted(outside, later), python=PYTHON, workers=1)
+    removed = [row for row in facts["report"] if row["mutant_id"].endswith("::remove")]
+    assert [row["outcome"] for row in removed] == ["ERROR"]
+
+
+def test_review_an_unimported_module_has_no_baseline(outside: Path) -> None:
+    """Refuse a selection that never imports the module it is meant to test."""
+    unrelated = "def test_guard() -> None:\n    assert True\n"
+    assert _codes(run_mutation(_noted(outside, unrelated), python=PYTHON, workers=1)) == {
+        "baseline_failed"
+    }
+
+
+def test_review_evidence_binds_each_verdict(outside: Path) -> None:
+    """Report each verdict with its source, mutant and event digests and the failing case."""
+    strong = NOTED_TEST + "    assert check(True) == 'yes'\n"
+    issues, facts = _run_mutation(_noted(outside, strong), python=PYTHON, workers=1)
+    row = facts["report"][0]
+    assert row["source_sha256"] == _digest(NOTED) and row["isolated"] is True
+    assert len(row["mutant_sha256"]) == len(row["events_sha256"]) == 64
+    assert row["failing"] == ["tests/test_mod.py::test_guard"]
+    assert len(facts["snapshot_sha256"]) == 64
+    assert facts["selections"][0]["command"][-1] == "tests/test_mod.py"
+    assert isinstance(facts["plugins"], list)
+
+
+def test_stale_and_unisolated(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Refuse an allowlist entry whose digests moved; count a mutant that is not isolated as an error."""
+    entry = _entry("src/pkg/mod.py::check#0::remove", module=NOTED)
+    entry["mutant_sha256"] = "0" * 64
+    assert _codes(run_mutation(_noted(outside, equivalents=[entry]), python=PYTHON, workers=1)) == {
+        "equivalent_stale"
+    }
+    shutil.rmtree(outside)
+    repository = _noted(outside, NOTED_TEST + "    assert check(True) == 'yes'\n")
+    real = guard_mutation.generate_mutants
+
+    def unisolated(path: str, source: str) -> list[Mutant]:
+        return [dataclasses.replace(m, isolated=False) for m in real(path, source)]
+
+    monkeypatch.setattr(guard_mutation, "generate_mutants", unisolated)
+    issues, facts = _run_mutation(repository, python=PYTHON, workers=1)
+    assert set(facts["outcomes"]) == {"ERROR"}
+
+
+def test_splicing_refuses_what_it_cannot_isolate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mark a mutant not isolated when its operator token is ambiguous or the tree differs."""
+    with pytest.raises(guard_mutation._NotIsolated):
+        guard_mutation._one_token(b"a < < b", 1, 6, guard_mutation._OPERATOR_TOKEN[ast.Lt])
+    source = "def f(a, b):\n    if a < b:\n        return 1\n    return 0\n"
+
+    def unchanged(text: str, node: ast.If, operator: str) -> str:
+        return text
+
+    monkeypatch.setattr(guard_mutation, "_splice", unchanged)
+    assert {m.isolated for m in generate_mutants("m.py", source)} == {False}
+
+
+def _failing_on(failing: int) -> Any:
+    """Return a tracked-files query that fails on its ``failing``-th call."""
+    calls = iter(range(1, 10))
 
     def tracked(root: Path) -> Any:
-        """Answer the tree digest, then fail the discovery query."""
-        if next(unavailable):
+        if next(calls) == failing:
             return InventoryIssue("git", "git_query_unavailable", 3)
         return tracked_files(root)
 
-    monkeypatch.setattr(guard_mutation, "tracked_files", tracked)
-    assert _codes(run_mutation(repository, python=PYTHON)) == {"git_query_unavailable"}
+    return tracked
+
+
+def test_inventory_needs_git(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Report an unavailable git query at the drift check and at module discovery."""
+    repository = make_repository(outside)
+    for failing_call in (2, 3):
+        monkeypatch.setattr(guard_mutation, "tracked_files", _failing_on(failing_call))
+        assert _codes(run_mutation(repository, python=PYTHON)) == {"git_query_unavailable"}
+
+
+def test_a_splice_that_cannot_be_isolated_is_marked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mark a mutant not isolated, keeping the unmutated source, when its operator cannot be replaced."""
+
+    def refuse(text: str, node: ast.If, operator: str) -> str:
+        raise guard_mutation._NotIsolated("ambiguous")
+
+    monkeypatch.setattr(guard_mutation, "_splice", refuse)
+    source = "def f(a, b):\n    if a < b:\n        return 1\n    return 0\n"
+    mutants = generate_mutants("m.py", source)
+    assert {m.isolated for m in mutants} == {False} and {m.source for m in mutants} == {source}
+
+
+# Real-runner cases of the second independent review.
+HOOKED = (
+    "from pkg.mod import check\n\n\ndef test_guard() -> None:\n    assert check(False) == 'no'\n"
+)
+REWRITE = """import pytest
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = (yield).get_result()
+    if call.when == "call" and call.excinfo is None:
+        from pkg.mod import check
+
+        if check(True) != "yes":
+            report.outcome = "failed"
+            report.longrepr = "policy report only"
+"""
+CONDITIONAL = """from pkg.mod import check
+
+
+def pytest_configure(config):
+    if check(True) != "yes":
+        config.pluginmanager.register(object(), name="conditional")
+"""
+
+
+def _hooked(root: Path, conftest: str, **keywords: Any) -> Path:
+    repository = _noted(root, HOOKED, **keywords)
+    (repository / "tests/conftest.py").write_text(conftest, encoding="utf-8")
+    _stage(repository)
+    return repository
+
+
+def _all_allowed() -> list[dict[str, str]]:
+    return [_entry(m.mutant_id, module=NOTED) for m in generate_mutants("src/pkg/mod.py", NOTED)]
+
+
+def test_review2_a_rewritten_report_is_never_a_kill(outside: Path) -> None:
+    """Refuse a kill whose failed call raised nothing because a reporting hook rewrote it."""
+    issues, facts = _run_mutation(_hooked(outside, REWRITE), python=PYTHON, workers=1)
+    assert "KILLED" not in facts["outcomes"]
+    assert "mutant_error" in {issue.code for issue in issues}
+
+
+def test_review2_a_conditional_plugin_earns_no_exemption(outside: Path) -> None:
+    """Never grant an exemption to a run whose registered plugins differ from the unmutated run."""
+    repository = _hooked(outside, CONDITIONAL, equivalents=_all_allowed())
+    issues, facts = _run_mutation(repository, python=PYTHON, workers=1)
+    removed = [row for row in facts["report"] if row["mutant_id"].endswith("::remove")]
+    assert [row["outcome"] for row in removed] == ["ERROR"]
+
+
+def test_review2_a_filtered_selection_has_no_baseline(outside: Path) -> None:
+    """Refuse a selection that tracked options narrow, before any exemption is considered."""
+    required = HOOKED + "\n\ndef test_required() -> None:\n    assert check(True) == 'yes'\n"
+    repository = _noted(outside, required, equivalents=_all_allowed())
+    with (repository / "pyproject.toml").open("a", encoding="utf-8") as stream:
+        stream.write('addopts = "-k test_guard"\n')
+    _stage(repository)
+    assert _codes(run_mutation(repository, python=PYTHON, workers=1)) == {"baseline_failed"}
+
+
+def test_review2_an_index_change_during_the_run_is_refused(
+    outside: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Refuse the result when the index changed during the run, even with the checkout restored."""
+    repository = _noted(outside, NOTED_TEST + "    assert check(True) == 'yes'\n")
+    real = guard_mutation._execute
+
+    def change_index(*arguments: Any, **keywords: Any) -> Any:
+        result = real(*arguments, **keywords)
+        module = repository / "src/pkg/mod.py"
+        module.write_text(NOTED + "# new index\n", encoding="utf-8")
+        _stage(repository)
+        module.write_text(NOTED, encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(guard_mutation, "_execute", change_index)
+    codes = _codes(run_mutation(repository, python=PYTHON, workers=1))
+    assert codes & {"working_tree_changed", "worktree_differs_from_index"}
+
+
+def test_review2_evidence_manifest(outside: Path) -> None:
+    """Bind revision, index tree, tool, interpreter, each selection's command and environment."""
+    strong = NOTED_TEST + "    assert check(True) == 'yes'\n"
+    issues, facts = _run_mutation(_noted(outside, strong), python=PYTHON, workers=1)
+    assert issues == ()
+    assert facts["manifest_version"] == 1
+    assert facts["revision"] is None and len(facts["index_tree"]) == 40
+    assert len(facts["tool_sha256"]) == 64
+    selection = facts["selections"][0]
+    assert selection["command"][-1] == "tests/test_mod.py"
+    assert len(selection["environment_sha256"]) == 64
+
+
+def test_git_identity_unavailable(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Report an unavailable Git when the revision or index tree cannot be read."""
+    repository = _noted(outside)
+
+    def unavailable(*arguments: Any, **keywords: Any) -> Any:
+        raise ChildUnavailableError("git")
+
+    monkeypatch.setattr(guard_mutation, "run_child", unavailable)
+    assert guard_mutation._git(repository, "write-tree") is None
+    assert _codes(run_mutation(repository, python=PYTHON, workers=1)) == {"git_query_unavailable"}
+
+
+# Paired regressions of the third independent review.
+SKIP_POLICY = """import pytest
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = (yield).get_result()
+    if call.when == "call" and report.skipped:
+        report.outcome = "failed"
+        report.longrepr = "skip disallowed by policy"
+"""
+LATE_PLUGIN = """from pkg.mod import check
+
+
+def pytest_runtest_setup(item):
+    if check(True) != "yes":
+        item.config.pluginmanager.register(object(), name="late_conditional")
+"""
+SUBSET = """def pytest_collection_modifyitems(items):
+    items[:] = [item for item in items if item.name != "test_required"]
+"""
+
+
+def test_review3_a_skip_rewritten_to_failure_is_never_a_kill(outside: Path) -> None:
+    """Refuse a kill whose call only skipped and a hook reported it failed."""
+    skipping = (
+        HOOKED
+        + "    if check(True) != 'yes':\n        import pytest\n\n        pytest.skip('not applicable')\n"
+    )
+    repository = _noted(outside, skipping)
+    (repository / "tests/conftest.py").write_text(SKIP_POLICY, encoding="utf-8")
+    _stage(repository)
+    issues, facts = _run_mutation(repository, python=PYTHON, workers=1)
+    assert "KILLED" not in facts["outcomes"]
+
+
+def test_review3_a_plugin_registered_during_setup_earns_no_exemption(outside: Path) -> None:
+    """Compare the plugins registered at the end of the session too, not only after collection."""
+    issues, facts = _run_mutation(
+        _hooked(outside, LATE_PLUGIN, equivalents=_all_allowed()), python=PYTHON, workers=1
+    )
+    removed = [row for row in facts["report"] if row["mutant_id"].endswith("::remove")]
+    assert [row["outcome"] for row in removed] == ["ERROR"]
+
+
+def test_review3_a_silently_removed_case_has_no_baseline(outside: Path) -> None:
+    """Refuse a selection whose collection hook drops a case without deselecting it."""
+    required = HOOKED + "\n\ndef test_required() -> None:\n    assert check(True) == 'yes'\n"
+    repository = _noted(outside, required, equivalents=_all_allowed())
+    (repository / "tests/conftest.py").write_text(SUBSET, encoding="utf-8")
+    _stage(repository)
+    assert _codes(run_mutation(repository, python=PYTHON, workers=1)) == {"baseline_failed"}
+
+
+# Paired regressions of the fourth independent review.
+TEMPORARY = """from pkg.mod import check
+
+
+def pytest_runtest_setup(item):
+    if check(True) != "yes":
+        item.config.pluginmanager.register(object(), name="during_case")
+
+
+def pytest_runtest_teardown(item):
+    if item.config.pluginmanager.hasplugin("during_case"):
+        item.config.pluginmanager.unregister(name="during_case")
+"""
+OUTER = """import pytest
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_collection_modifyitems(items):
+    items[:] = [item for item in items if item.name != "test_required"]
+    yield
+"""
+
+
+def test_review4_a_standard_library_skip_rewritten_to_failure_is_never_a_kill(
+    outside: Path,
+) -> None:
+    """Treat unittest.SkipTest as a skip: a hook reporting it failed earns no kill."""
+    skipping = (
+        HOOKED
+        + "    if check(True) != 'yes':\n        from unittest import SkipTest\n\n        raise SkipTest('not applicable')\n"
+    )
+    repository = _noted(outside, skipping)
+    (repository / "tests/conftest.py").write_text(SKIP_POLICY, encoding="utf-8")
+    _stage(repository)
+    issues, facts = _run_mutation(repository, python=PYTHON, workers=1)
+    assert "KILLED" not in facts["outcomes"]
+
+
+def test_review4_a_plugin_registered_only_for_a_while_earns_no_exemption(outside: Path) -> None:
+    """Record every registration during the session, also one undone before it ends."""
+    issues, facts = _run_mutation(
+        _hooked(outside, TEMPORARY, equivalents=_all_allowed()), python=PYTHON, workers=1
+    )
+    removed = [row for row in facts["report"] if row["mutant_id"].endswith("::remove")]
+    assert [row["outcome"] for row in removed] == ["ERROR"]
+
+
+def test_review4_a_case_dropped_by_an_outer_collection_wrapper_has_no_baseline(
+    outside: Path,
+) -> None:
+    """Compare every collected item with the final roster, whatever order the wrappers run in."""
+    required = HOOKED + "\n\ndef test_required() -> None:\n    assert check(True) == 'yes'\n"
+    repository = _noted(outside, required, equivalents=_all_allowed())
+    (repository / "tests/conftest.py").write_text(OUTER, encoding="utf-8")
+    _stage(repository)
+    assert _codes(run_mutation(repository, python=PYTHON, workers=1)) == {"baseline_failed"}
+
+
+# Paired regressions of the fifth independent review.
+def _registration(condition: str, observer: bool) -> str:
+    """Return a conftest that registers a plugin and unregisters it at setup when ``condition`` holds."""
+    plugin = "Observer()" if observer else "object()"
+    observing = (
+        "class Observer:\n    def pytest_runtest_call(self, item):\n        assert check(True) == 'yes'\n\n\n"
+        if observer
+        else ""
+    )
+    return (
+        f"from pkg.mod import check\n\n\n{observing}def pytest_configure(config):\n"
+        f"    config.pluginmanager.register({plugin}, name='case_observer')\n\n\n"
+        f"def pytest_runtest_setup(item):\n    if {condition}:\n"
+        "        item.config.pluginmanager.unregister(name='case_observer')\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("condition", "observer", "expected"),
+    [
+        ("check(True) != 'yes'", False, "ERROR"),
+        ("False", False, "EQUIVALENT"),
+        ("check(True) != 'yes'", True, "ERROR"),
+        ("False", True, "KILLED"),
+    ],
+    ids=["removed", "stable", "observer_removed", "observer_stable"],
+)
+def test_review5_a_plugin_unregistered_only_for_the_mutant_earns_no_exemption(
+    outside: Path, condition: str, observer: bool, expected: str
+) -> None:
+    """Compare the ordered registrations and the active plugins at every phase and at the end."""
+    issues, facts = _run_mutation(
+        _hooked(outside, _registration(condition, observer), equivalents=_all_allowed()),
+        python=PYTHON,
+        workers=1,
+    )
+    removed = [row for row in facts["report"] if row["mutant_id"].endswith("::remove")]
+    assert [row["outcome"] for row in removed] == [expected]
+
+
+# Paired regressions of the sixth independent review: the same plugin name with another definition.
+IDENTITY = """import json
+import math
+
+from pkg.mod import check
+
+
+class Observer:
+    def pytest_runtest_call(self, item):
+        assert check(True) == "yes"
+
+
+class NoObserver:
+    pass
+
+
+def pytest_configure(config):
+    config.pluginmanager.register({plugin}, name="case_observer")
+"""
+
+
+@pytest.mark.parametrize(
+    ("plugin", "expected"),
+    [
+        ("NoObserver() if check(True) != 'yes' else Observer()", "ERROR"),
+        ("Observer()", "KILLED"),
+        ("json if check(True) != 'yes' else math", "ERROR"),
+        ("math", "EQUIVALENT"),
+    ],
+    ids=["different_class", "same_class", "different_module", "same_module"],
+)
+def test_review6_a_plugin_name_bound_to_another_definition_earns_no_exemption(
+    outside: Path, plugin: str, expected: str
+) -> None:
+    """Identify each plugin by its class, or its module and file, not by its name alone."""
+    issues, facts = _run_mutation(
+        _hooked(outside, IDENTITY.format(plugin=plugin), equivalents=_all_allowed()),
+        python=PYTHON,
+        workers=1,
+    )
+    removed = [row for row in facts["report"] if row["mutant_id"].endswith("::remove")]
+    assert [row["outcome"] for row in removed] == [expected]
+
+
+# Paired regressions of the seventh independent review: an explicit numeric plugin name is a name.
+LABELLED = """from pkg.mod import check
+
+
+class Observer:
+    def pytest_runtest_call(self, item):
+        if item.config.pluginmanager.get_name(self) in ("101", "a"):
+            assert check(True) == "yes"
+
+
+def pytest_configure(config):
+    config.pluginmanager.register(Observer(), name={identifier})
+"""
+
+
+@pytest.mark.parametrize(
+    ("identifier", "expected"),
+    [
+        ("'102' if check(True) != 'yes' else '101'", "ERROR"),
+        ("'101'", "KILLED"),
+        ("None", "EQUIVALENT"),
+        ("'b' if check(True) != 'yes' else 'a'", "ERROR"),
+    ],
+    ids=["numeric_change", "numeric_fixed", "automatic", "text_change"],
+)
+def test_review7_an_explicit_numeric_plugin_name_is_kept(
+    outside: Path, identifier: str, expected: str
+) -> None:
+    """Treat only the name pytest derives from the object's id as anonymous."""
+    issues, facts = _run_mutation(
+        _hooked(outside, LABELLED.format(identifier=identifier), equivalents=_all_allowed()),
+        python=PYTHON,
+        workers=1,
+    )
+    removed = [row for row in facts["report"] if row["mutant_id"].endswith("::remove")]
+    assert [row["outcome"] for row in removed] == [expected]
