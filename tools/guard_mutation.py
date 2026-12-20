@@ -255,9 +255,10 @@ def _splice(source: str, guard: ast.If, operator: str) -> str:
     starts = _line_starts(data)
     if operator == "remove":
         span = (_start(starts, guard.test), _end(starts, guard.test))
-        # Keep every line break of the condition, so that no line after it moves.
-        breaks = re.findall(rb"\\?\n", data[span[0] : span[1]])
-        text = b"False" + b"".join(breaks)
+        # Keep every line break of the condition, so that no line after it moves; a condition over
+        # several lines keeps its breaks inside parentheses, where they are valid.
+        breaks = b"".join(re.findall(rb"\\?\n", data[span[0] : span[1]]))
+        text = b"(False" + breaks + b")" if breaks else b"False"
     else:
         kind, _, change = operator.partition(":")
         if kind.startswith("boolop"):

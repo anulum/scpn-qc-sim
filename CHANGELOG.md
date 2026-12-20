@@ -26,6 +26,10 @@ SCPN-QC-SIM — repository foundation
 
 ### Changed
 
+- Guard mutation removes a guard condition that spans several lines inside parentheses, so the mutant
+  stays valid code and keeps every line in place. The validation documentation now states that skips
+  and expected failures beside a passing call are part of the reference, and that the module digest is
+  taken from the file at the end of the run, not from the code the import executed.
 - Guard mutation v2. Each mutant changes one token in place, so comment and layout edits are never
   mutants. The run reads the committed index and fails when the checkout differs or changes. The
   unmutated reference records every collected and deselected test, each phase outcome, the plugins

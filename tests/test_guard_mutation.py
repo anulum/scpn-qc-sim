@@ -1448,3 +1448,19 @@ def test_review7_an_explicit_numeric_plugin_name_is_kept(
     )
     removed = [row for row in facts["report"] if row["mutant_id"].endswith("::remove")]
     assert [row["outcome"] for row in removed] == [expected]
+
+
+def test_a_condition_over_several_lines_is_removed_in_place() -> None:
+    """Replace a multi-line condition with False inside parentheses and keep every line in place."""
+    source = (
+        "def check(value, other):\n"
+        "    if value == 1 or any(\n"
+        "        item == 2 for item in other\n"
+        "    ):\n"
+        "        raise ValueError('bad')\n"
+        "    return value\n"
+    )
+    (removed,) = [m for m in generate_mutants("m.py", source) if m.operator == "remove"]
+    assert removed.isolated
+    assert removed.source.count("\n") == source.count("\n")
+    assert "    if (False\n\n):\n" in removed.source
