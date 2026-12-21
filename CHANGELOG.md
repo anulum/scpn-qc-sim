@@ -16,6 +16,13 @@ SCPN-QC-SIM — repository foundation
 
 ### Added
 
+- Release workflow. A pushed tag `v<version>` builds the wheel without any credential, after `make release-check`
+  confirms the tag names the final version of a commit on `main`; `make release-build` checks the wheel boundary and
+  delivers the wheel only when two independent builds are byte-identical. The publishing job runs in the protected
+  `pypi` environment and uploads exactly that wheel with trusted publishing and attestations. The shared foundation
+  tools 0.2.1 hold the workflow to its exact contract, required in every repository that defines a distribution.
+- The reproducible-wheel tests use real Git repositories, real builds and real processes in place of replaced
+  functions: a build that records its own path, one that fails, an index of links only and a closed report stream.
 - Repository foundation at architecture-only maturity: identity and legal texts, governance, architecture and threat model, native documentation, the seven repository validation controls, the single process launcher and seven bounded workflows. It replaces the construction preview of 2026-12-02.
 - Four planned record schemas, declared by name only; none is registered or qualified.
 - CI runs the tests in four duration-balanced shards beside the repository checks. A plan job assigns every test module to exactly one shard, longest first, from the durations recorded on main; a combine job states full acceptance only after it verifies that each shard ran exactly its planned modules, each test once, with no failure or skip, and that the shards' raw coverage combines to 100 %.

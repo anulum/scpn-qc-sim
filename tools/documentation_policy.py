@@ -81,6 +81,7 @@ API_MODULES = frozenset(
         "capability_grounding",
         "wheel_boundary",
         "repro_build",
+        "release_check",
         "guard_mutation",
         "dead_code_report",
         "scpn_qc_sim.thermal_line",

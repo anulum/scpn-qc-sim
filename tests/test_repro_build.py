@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -18,10 +19,9 @@ from pathlib import Path
 
 import pytest
 
-import repro_build
-from command_runner import ChildUnavailableError
-from repro_build import compare_builds, export_index, main, shift_mtimes
+from repro_build import compare_builds, main, shift_mtimes
 from wheel_boundary import SOURCE_DATE_EPOCH, BoundaryIssue
+from workflow_rules import RELEASE_WHEEL_CHECK
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,87 +58,140 @@ def test_shift_mtimes(tmp_path: Path) -> None:
     assert shift_mtimes(tmp_path / "b" / "missing-dir", 1) == 0
 
 
-def test_export_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Refuse an export when Git fails and report it unavailable when Git cannot start."""
-    subprocess.run(
-        ["/usr/bin/git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True, timeout=30
+# A real build backend that lives in the project it builds, so a fixture project needs no installed
+# backend. ``{action}`` is what the fixture's build does besides writing its one-file wheel.
+BACKEND = """import pathlib
+import zipfile
+
+
+def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+    content = "wheel"
+    {action}
+    name = "demo-1.0.0-py3-none-any.whl"
+    with zipfile.ZipFile(pathlib.Path(wheel_directory) / name, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("demo.py"), content)
+    return name
+"""
+PROJECT = """[project]
+name = "demo"
+version = "1.0.0"
+
+[build-system]
+requires = []
+build-backend = "backend"
+backend-path = ["."]
+"""
+
+
+def _git(root: Path, *arguments: str) -> None:
+    subprocess.run(["/usr/bin/git", *arguments], cwd=root, check=True, timeout=30)
+
+
+def _project(root: Path, action: str = "pass", *, linked: bool = False) -> Path:
+    """Stage a buildable project whose checkout uses this checkout's real uv and interpreter.
+
+    With ``linked`` the index holds only symbolic links to the project's files.
+    """
+    root.mkdir()
+    files = root.parent / "files" if linked else root
+    files.mkdir(exist_ok=True)
+    (files / "pyproject.toml").write_text(PROJECT)
+    (files / "backend.py").write_text(BACKEND.format(action=action))
+    if linked:
+        for name in ("pyproject.toml", "backend.py"):
+            (root / name).symlink_to(files / name)
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "add", "pyproject.toml", "backend.py")
+    (root / "requirements-dev.txt").write_text("ruff==1\n")
+    environment = root / ".venv" / "bin"
+    environment.mkdir(parents=True)
+    for name in ("uv", "python"):
+        (environment / name).symlink_to(ROOT / ".venv" / "bin" / name)
+    return root
+
+
+def _run_tool(*arguments: str, **environment: str) -> tuple[int, dict[str, object]]:
+    """Run the tool as a script in a child process under coverage."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "coverage",
+            "run",
+            "--branch",
+            "--parallel-mode",
+            "--source=tools",
+            str(ROOT / "tools" / "repro_build.py"),
+            *arguments,
+        ],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **environment},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
-    (tmp_path / "existing").mkdir()
-    (tmp_path / "existing" / "file").write_text("x")
-    issue = export_index(tmp_path, tmp_path / "unborn-export")
-    assert issue == BoundaryIssue("git", "export_failed")
-
-    def unavailable(*_: object, **__: object) -> tuple[int, bytes]:
-        raise ChildUnavailableError("FileNotFoundError")
-
-    monkeypatch.setattr(repro_build, "run_child", unavailable)
-    assert export_index(tmp_path, tmp_path / "x") == BoundaryIssue("git", "export_unavailable", 3)
+    assert result.stdout, result.stderr
+    return result.returncode, json.loads(result.stdout)
 
 
-def test_versions_fall_back_to_unavailable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Record unavailable versions instead of guessing them."""
-    (tmp_path / "requirements-dev.txt").write_text("ruff==1\n")
+def test_a_checkout_that_git_cannot_export_is_refused(tmp_path: Path) -> None:
+    """Refuse a directory without an index, an index without files, and an absent checkout."""
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert compare_builds(plain) == ((BoundaryIssue("git", "export_failed"),), {})
+    _git(plain, "init", "-q", "-b", "main")
+    assert compare_builds(plain) == ((BoundaryIssue("git", "export_failed"),), {})
+    unavailable = BoundaryIssue("git", "export_unavailable", 3)
+    assert compare_builds(tmp_path / "absent") == ((unavailable,), {})
 
-    def unavailable(*_: object, **__: object) -> tuple[int, bytes]:
-        raise ChildUnavailableError("FileNotFoundError")
 
-    monkeypatch.setattr(repro_build, "run_child", unavailable)
-    assert repro_build._versions(tmp_path) == {"poetry_core": "unavailable", "uv": "unavailable"}
-
-
-def test_refusals_before_building(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Refuse an invalid root and a temporary directory inside the checkout."""
+def test_an_invalid_root_and_an_inner_temporary_directory_are_refused() -> None:
+    """Refuse a root no path can name, and a temporary directory inside the checkout."""
     assert compare_builds(Path("bad\0root"))[0] == (BoundaryIssue("invocation", "invalid_root", 4),)
-    monkeypatch.setattr("tempfile.tempdir", str(ROOT / ".tool-cache"))
-    assert compare_builds(ROOT)[0] == (BoundaryIssue("TMPDIR", "temporary_inside_checkout"),)
+    inner = ROOT / ".tool-cache" / "tmp"
+    inner.mkdir(parents=True, exist_ok=True)
+    code, report = _run_tool("--json", TMPDIR=str(inner))
+    assert code == 2
+    assert report["reasons"] == [{"path": "TMPDIR", "code": "temporary_inside_checkout"}]
 
 
-def test_empty_index_export_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Refuse a comparison when the second export holds no files."""
-
-    def build(root: Path, source: Path, output: Path, cache: Path) -> Path:
-        wheel = output / "example.whl"
-        wheel.write_bytes(b"wheel")
-        return wheel
-
-    monkeypatch.setattr(repro_build, "export_index", lambda root, target: target.mkdir())
-    monkeypatch.setattr(repro_build, "build_wheel", build)
-    assert compare_builds(ROOT)[0] == (BoundaryIssue("export", "export_empty"),)
+def test_a_project_that_does_not_build_stops_the_comparison(tmp_path: Path) -> None:
+    """Stop at the first build when the backend raises, and when the checkout has no uv."""
+    broken = _project(tmp_path / "broken", 'raise RuntimeError("the build fails")')
+    assert compare_builds(broken) == ((BoundaryIssue("build", "wheel_build_failed"),), {})
+    (broken / ".venv" / "bin" / "uv").unlink()
+    assert compare_builds(broken) == ((BoundaryIssue("build", "build_unavailable", 3),), {})
 
 
-def test_export_and_build_failures_stop_the_comparison(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Stop at the first failed export or build."""
-    failure = BoundaryIssue("git", "export_failed")
-    monkeypatch.setattr(repro_build, "export_index", lambda root, target: failure)
-    assert compare_builds(ROOT)[0] == (failure,)
-
-    def export(root: Path, target: Path) -> None:
-        target.mkdir()
-        (target / "file").write_text("x")
-
-    monkeypatch.setattr(repro_build, "export_index", export)
-    built = BoundaryIssue("build", "wheel_build_failed")
-    monkeypatch.setattr(repro_build, "build_wheel", lambda *_: built)
-    assert compare_builds(ROOT)[0] == (built,)
+def test_an_index_of_links_only_is_refused(tmp_path: Path) -> None:
+    """Refuse a project whose index holds only links: its second export has no file to shift."""
+    linked = _project(tmp_path / "linked", linked=True)
+    assert compare_builds(linked) == ((BoundaryIssue("export", "export_empty"),), {})
 
 
-def test_different_wheels_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Refuse two builds whose wheels differ and record both digests."""
-
-    def export(root: Path, target: Path) -> None:
-        target.mkdir()
-        (target / "file").write_text("x")
-
-    def build(root: Path, source: Path, output: Path, cache: Path) -> Path:
-        wheel = output / "example.whl"
-        wheel.write_bytes(source.name.encode())
-        return wheel
-
-    monkeypatch.setattr(repro_build, "export_index", export)
-    monkeypatch.setattr(repro_build, "build_wheel", build)
-    issues, facts = compare_builds(ROOT)
+def test_a_wheel_that_records_its_build_path_is_refused(tmp_path: Path) -> None:
+    """Refuse a real build that writes its own directory into the wheel, and deliver nothing."""
+    leaking = _project(tmp_path / "leaking", "content = str(pathlib.Path.cwd())")
+    dist = tmp_path / "dist"
+    issues, facts = compare_builds(leaking, dist)
     assert issues == (BoundaryIssue("wheel", "wheel_not_reproducible"),)
     assert facts["wheel_sha256"] != facts["second_wheel_sha256"]
+    assert not dist.exists()
+
+
+def test_versions_that_cannot_be_read_are_recorded_as_unavailable(tmp_path: Path) -> None:
+    """Record an unpinned backend, and a uv that the build itself removed, as unavailable."""
+    root = tmp_path / "vanishing"
+    remove = (
+        'if pathlib.Path.cwd().name.startswith("second"): '
+        f"pathlib.Path({str(root / '.venv' / 'bin' / 'uv')!r}).unlink()"
+    )
+    issues, facts = compare_builds(_project(root, remove))
+    assert issues == ()
+    inputs = facts["inputs"]
+    assert isinstance(inputs, dict)
+    assert (inputs["poetry_core"], inputs["uv"]) == ("unavailable", "unavailable")
 
 
 @pytest.mark.parametrize(
@@ -157,44 +210,42 @@ def test_invalid_invocations(arguments: list[str], code: str) -> None:
     )
 
 
-def test_unwritable_output_and_process_arguments(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Return unavailable when the report cannot be written, and read process arguments."""
-
-    class Broken(io.StringIO):
-        def write(self, text: str) -> int:
-            raise OSError("closed")
-
-    assert main(["--unknown"], output=Broken()) == 4
-    monkeypatch.setattr(repro_build, "compare_builds", lambda root: ((), {}))
-    monkeypatch.setattr("sys.argv", ["repro_build.py", "--json"])
-    assert main() == 0
-    assert json.loads(capsys.readouterr().out)["status"] == "pass"
+def test_a_report_that_cannot_be_written_is_unavailable(tmp_path: Path) -> None:
+    """Return unavailable when the report stream is closed, but never hide a worse status."""
+    closed = io.StringIO()
+    closed.close()
+    assert main(["--root", str(tmp_path)], output=closed) == 3
+    assert main(["--unknown"], output=closed) == 4
 
 
 def test_command_runs_as_a_real_process() -> None:
-    """Run the tool as a script in a child process under coverage."""
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "coverage",
-            "run",
-            "--branch",
-            "--parallel-mode",
-            "--source=tools",
-            str(ROOT / "tools" / "repro_build.py"),
-            "--unknown",
-        ],
-        cwd=ROOT,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    assert result.returncode == 4, result.stderr
-    assert json.loads(result.stdout)["reasons"] == [
-        {"path": "invocation", "code": "unknown_arguments"}
-    ]
+    """Report unknown arguments from the real command."""
+    code, report = _run_tool("--unknown")
+    assert code == 4
+    assert report["reasons"] == [{"path": "invocation", "code": "unknown_arguments"}]
+
+
+def test_the_verified_wheel_is_delivered_alone(tmp_path: Path) -> None:
+    """Deliver the identical wheel into a new directory, byte for byte the compared one."""
+    dist = tmp_path / "dist"
+    code, report = _report(["--root", str(ROOT), "--json", "--dist", str(dist)])
+    assert code == 0, report
+    (wheel,) = dist.iterdir()
+    assert wheel.suffix == ".whl"
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == report["wheel_sha256"]
+    guard = ["/usr/bin/bash", "-e", "-o", "pipefail", "-c", RELEASE_WHEEL_CHECK]
+    assert subprocess.run(guard, cwd=tmp_path, check=False, timeout=20).returncode == 0
+
+
+def test_a_used_or_unusable_dist_directory_is_refused(tmp_path: Path) -> None:
+    """Refuse a dist directory that already holds a file, and one that cannot be a directory."""
+    used = tmp_path / "used"
+    used.mkdir()
+    (used / "old.whl").write_bytes(b"old")
+    code, report = _report(["--root", str(ROOT), "--json", "--dist", str(used)])
+    assert (code, report["reasons"]) == (2, [{"path": "dist", "code": "dist_not_empty"}])
+    assert [path.name for path in used.iterdir()] == ["old.whl"]
+    blocked = tmp_path / "file"
+    blocked.write_bytes(b"")
+    code, report = _report(["--root", str(ROOT), "--json", "--dist", str(blocked)])
+    assert (code, report["reasons"]) == (3, [{"path": "dist", "code": "dist_unavailable"}])

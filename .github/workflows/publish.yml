@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# SCPN-QC-SIM — bounded repository workflows
+name: Release to PyPI
+'on':
+  push:
+    tags:
+    - v*
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  UV_LINK_MODE: hardlink
+  UV_CACHE_DIR: ${{ github.workspace }}/.tool-cache/uv-cache
+  TMPDIR: ${{ github.workspace }}/.tool-cache/tmp
+  PRE_COMMIT_HOME: ${{ github.workspace }}/.tool-cache/pre-commit
+jobs:
+  build:
+    name: Build and verify the release wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      dist-id: ${{ steps.dist-upload.outputs.artifact-id }}
+    env:
+      CI_JOB_CLASS: release-build
+      CI_SOURCE_SCOPE: maintained-python-and-repository
+    steps:
+    - name: Harden the runner and record its egress
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        egress-policy: audit
+    - name: Read the exact source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Prepare local cache directories
+      run: mkdir -p .tool-cache/tmp .tool-cache/uv-cache .tool-cache/pre-commit .tool-cache/reports
+    - name: Select the verified uv release without any cache
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      with:
+        version: 0.13.14
+        checksum: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
+        python-version: 3.13.16
+        python-arch: x86_64
+        enable-cache: false
+        download-from-astral-mirror: false
+    - name: Create the actual tooling environment
+      run: |-
+        uv venv --python 3.13.16 .venv
+        uv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt
+    - name: Require the tag to name the version of a commit on main
+      run: make release-check
+      env:
+        RELEASE_TAG: ${{ github.ref_name }}
+    - name: Build the wheel twice and require identical bytes
+      run: make release-build
+    - id: dist-upload
+      name: Hand the verified wheel to the publishing job
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: release-dist-${{ github.run_id }}-${{ github.run_attempt }}
+        path: dist/
+        if-no-files-found: error
+        retention-days: 30
+        include-hidden-files: false
+  publish:
+    name: Publish the verified wheel to PyPI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs:
+    - build
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    - name: Harden the runner and record its egress
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        egress-policy: audit
+    - name: Require one upload ID
+      env:
+        DIST_ID: ${{ needs.build.outputs.dist-id }}
+      run: '[[ "$DIST_ID" =~ ^[1-9][0-9]*$ ]]'
+    - name: Receive exactly the verified wheel
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        artifact-ids: ${{ needs.build.outputs.dist-id }}
+        path: dist
+        digest-mismatch: error
+    - name: Require a single regular wheel
+      run: |-
+        shopt -s nullglob dotglob
+        files=(dist/*)
+        [[ ${#files[@]} == 1 ]]
+        [[ -f "${files[0]}" && ! -L "${files[0]}" && "${files[0]}" == *.whl ]]
+    - name: Upload with trusted publishing and attestations
+      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+      with:
+        packages-dir: dist/
+        attestations: true

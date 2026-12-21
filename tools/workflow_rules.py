@@ -364,6 +364,118 @@ CI_JOBS: dict[str, dict[str, object]] = {
 }
 
 
+# The release workflow exists only in a repository that defines a distribution. It builds the wheel
+# without any credential, twice from independent exports, checks that the tag names the version on
+# main, and hands the one verified wheel to the publishing job, the only job with an identity token,
+# which runs in the protected "pypi" environment and uploads with attestations.
+RELEASE_WORKFLOW = "publish.yml"
+PYPI_PUBLISH = "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086"
+RELEASE_TRIGGERS: dict[str, object] = {"push": {"tags": ["v*"]}}
+# The download action lists every artefact for an empty ID and accepts a list of IDs, so the
+# publishing job admits exactly one positive decimal ID before it downloads, and exactly one regular
+# wheel afterwards: no link, no directory, no second file.
+RELEASE_ID_CHECK = '[[ "$DIST_ID" =~ ^[1-9][0-9]*$ ]]'
+RELEASE_WHEEL_CHECK = "\n".join(
+    [
+        "shopt -s nullglob dotglob",
+        "files=(dist/*)",
+        "[[ ${#files[@]} == 1 ]]",
+        '[[ -f "${files[0]}" && ! -L "${files[0]}" && "${files[0]}" == *.whl ]]',
+    ]
+)
+RELEASE_DEFAULTS: dict[str, object] = {"run": {"shell": "bash"}}
+RELEASE_ENVIRONMENT: dict[str, object] = {
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "UV_LINK_MODE": "hardlink",
+    "UV_CACHE_DIR": _expression("github.workspace") + "/.tool-cache/uv-cache",
+    "TMPDIR": _expression("github.workspace") + "/.tool-cache/tmp",
+    "PRE_COMMIT_HOME": _expression("github.workspace") + "/.tool-cache/pre-commit",
+}
+# The release build restores no cache: a cache another workflow saved could otherwise reach the
+# published wheel.
+RELEASE_SETUP_STEPS: list[dict[str, object]] = [
+    *_SETUP_STEPS[:3],
+    {
+        "name": "Select the verified uv release without any cache",
+        "uses": SETUP_UV,
+        "with": {
+            "version": SETUP_UV_INPUTS["version"],
+            "checksum": UV_CHECKSUM,
+            "python-version": SETUP_UV_INPUTS["python-version"],
+            "python-arch": SETUP_UV_INPUTS["python-arch"],
+            "enable-cache": False,
+            "download-from-astral-mirror": False,
+        },
+    },
+    _SETUP_STEPS[4],
+]
+RELEASE_JOBS: dict[str, dict[str, object]] = {
+    "build": {
+        "name": "Build and verify the release wheel",
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 20,
+        "permissions": {"contents": "read"},
+        "outputs": {"dist-id": _expression("steps.dist-upload.outputs.artifact-id")},
+        "env": _job_environment("release-build"),
+        "steps": [
+            *RELEASE_SETUP_STEPS,
+            {
+                "name": "Require the tag to name the version of a commit on main",
+                "run": "make release-check",
+                "env": {"RELEASE_TAG": _expression("github.ref_name")},
+            },
+            {
+                "name": "Build the wheel twice and require identical bytes",
+                "run": "make release-build",
+            },
+            {
+                "id": "dist-upload",
+                "name": "Hand the verified wheel to the publishing job",
+                "uses": UPLOAD_ARTIFACT,
+                "with": {
+                    "name": "release-dist-" + _RUN,
+                    "path": "dist/",
+                    "if-no-files-found": "error",
+                    "retention-days": 30,
+                    "include-hidden-files": False,
+                },
+            },
+        ],
+    },
+    "publish": {
+        "name": "Publish the verified wheel to PyPI",
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 10,
+        "needs": ["build"],
+        "environment": "pypi",
+        "permissions": {"contents": "read", "id-token": "write"},
+        "steps": [
+            HARDEN_STEP,
+            {
+                "name": "Require one upload ID",
+                "env": {"DIST_ID": _expression("needs.build.outputs.dist-id")},
+                "run": RELEASE_ID_CHECK,
+            },
+            {
+                "name": "Receive exactly the verified wheel",
+                "uses": DOWNLOAD_ARTIFACT,
+                "with": {
+                    "artifact-ids": _expression("needs.build.outputs.dist-id"),
+                    "path": "dist",
+                    "digest-mismatch": "error",
+                },
+            },
+            {"name": "Require a single regular wheel", "run": RELEASE_WHEEL_CHECK},
+            {
+                "name": "Upload with trusted publishing and attestations",
+                "uses": PYPI_PUBLISH,
+                "with": {"packages-dir": "dist/", "attestations": True},
+            },
+        ],
+    },
+}
+
+
 @dataclass(frozen=True)
 class WorkflowIssue:
     """Locate a controlled workflow-policy diagnostic.
@@ -489,6 +601,41 @@ def _publication_job_issues(name: str, job: dict[object, object]) -> list[Workfl
         reasons.append(WorkflowIssue(name, "publication_scope_changed"))
     if job.get("steps") != PUBLICATION_STEPS:
         reasons.append(WorkflowIssue(name, "publication_steps_not_selected"))
+    return reasons
+
+
+def check_release_workflow(name: str, value: dict[object, object]) -> list[WorkflowIssue]:
+    """Hold the release workflow to its exact fields, trigger, empty top-level authority and jobs.
+
+    Parameters
+    ----------
+    name : str
+        Trusted repository-relative workflow name.
+    value : dict
+        Received YAML workflow object.
+
+    Returns
+    -------
+    list of WorkflowIssue
+        Every observed violation, one per differing field or job.
+    """
+    reasons: list[WorkflowIssue] = []
+    if set(value) != {"name", "on", "permissions", "defaults", "env", "jobs"}:
+        reasons.append(WorkflowIssue(name, "release_workflow_fields_not_selected"))
+    if value.get("defaults") != RELEASE_DEFAULTS or value.get("env") != RELEASE_ENVIRONMENT:
+        reasons.append(WorkflowIssue(name, "tooling_environment_not_selected"))
+    if value.get("on") != RELEASE_TRIGGERS:
+        reasons.append(WorkflowIssue(name, "release_triggers_not_selected"))
+    if value.get("permissions") != {}:
+        reasons.append(WorkflowIssue(name, "workflow_permissions_not_empty"))
+    jobs = value.get("jobs")
+    if not isinstance(jobs, dict) or set(jobs) != set(RELEASE_JOBS):
+        return [*reasons, WorkflowIssue(name, "job_set_not_classified")]
+    reasons.extend(
+        WorkflowIssue(name, job_id + "_job_contract_changed")
+        for job_id, job in RELEASE_JOBS.items()
+        if jobs[job_id] != job
+    )
     return reasons
 
 

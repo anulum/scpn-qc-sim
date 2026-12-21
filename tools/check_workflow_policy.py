@@ -14,6 +14,7 @@ import hashlib
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 from typing import TextIO
 
@@ -21,12 +22,14 @@ from workflow_rules import (
     CI_JOBS,
     MAX_BYTES,
     PROVENANCE_SHA256,
+    RELEASE_WORKFLOW,
     ROLES,
     WorkflowIssue,
     WorkflowReport,
     check_ci_jobs,
     check_job_policy,
     check_publication_workflow,
+    check_release_workflow,
 )
 from workflow_yaml import load_workflow_yaml
 
@@ -81,11 +84,50 @@ def _read_only_workflow_issues(name: str, value: dict[object, object]) -> list[W
     return reasons
 
 
-def validate_workflow_policy(root: Path) -> WorkflowReport:
-    """Inspect the eight required source-selected workflow definitions.
+def _distributes(root: Path) -> bool:
+    """Tell whether ``pyproject.toml`` defines a distribution, which then needs the release workflow."""
+    try:
+        value = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+        return False
+    return isinstance(value.get("project"), dict)
 
-    Seven are read-only. The eighth, the Scorecard publication, is the single
-    job allowed an identity token, and is held to its own exact contract.
+
+def _secret_issues(name: str, value: object) -> list[WorkflowIssue]:
+    """Refuse any expression that reads a repository secret, anywhere in the workflow."""
+    pending: list[object] = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, str) and re.search(r"\$\{\{[^}]*\bsecrets\.", item):
+            return [WorkflowIssue(name, "secret_dependent_workflow_refused")]
+    return []
+
+
+def _release_issues(root: Path) -> list[WorkflowIssue]:
+    """Hold the release workflow of a distributing repository to its exact contract."""
+    name = ".github/workflows/" + RELEASE_WORKFLOW
+    data = _read(root, name)
+    if isinstance(data, WorkflowIssue):
+        return [data]
+    value = load_workflow_yaml(data, name)
+    if isinstance(value, WorkflowIssue):
+        return [value]
+    if not isinstance(value, dict):
+        return [WorkflowIssue(name, "workflow_not_object")]
+    return [*check_release_workflow(name, value), *_secret_issues(name, value)]
+
+
+def validate_workflow_policy(root: Path) -> WorkflowReport:
+    """Inspect the required source-selected workflow definitions.
+
+    Seven are read-only. The Scorecard publication holds an identity token and
+    its own exact contract. A repository that defines a distribution also needs
+    the release workflow, whose publishing job is the other one with an
+    identity token, held to its exact contract as well.
 
     Parameters
     ----------
@@ -120,8 +162,11 @@ def validate_workflow_policy(root: Path) -> WorkflowReport:
     except OSError:
         reasons.append(WorkflowIssue(".github/workflows", "workflow_directory_unavailable", 3))
     else:
-        if actual != set(ROLES):
+        release = {RELEASE_WORKFLOW} if _distributes(root) else set()
+        if actual != set(ROLES) | release:
             reasons.append(WorkflowIssue(".github/workflows", "workflow_set_not_classified"))
+        if release:
+            reasons.extend(_release_issues(root))
     for filename in sorted(ROLES):
         name = ".github/workflows/" + filename
         data = _read(root, name)
@@ -140,16 +185,7 @@ def validate_workflow_policy(root: Path) -> WorkflowReport:
             if ROLES[filename] == "publication"
             else _read_only_workflow_issues(name, value)
         )
-        pending: list[object] = [value]
-        while pending:
-            item = pending.pop()
-            if isinstance(item, dict):
-                pending.extend(item.values())
-            elif isinstance(item, list):
-                pending.extend(item)
-            elif isinstance(item, str) and re.search(r"\$\{\{[^}]*\bsecrets\.", item):
-                reasons.append(WorkflowIssue(name, "secret_dependent_workflow_refused"))
-                break
+        reasons.extend(_secret_issues(name, value))
         jobs = value.get("jobs")
         if not isinstance(jobs, dict):
             reasons.append(WorkflowIssue(name, "jobs_not_object"))

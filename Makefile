@@ -206,3 +206,16 @@ shard-combine: .venv/bin/python
 
 shard-record: .venv/bin/python
 	.venv/bin/python tools/ci_shards.py record --root . --plan .tool-cache/shard-plan --reports .tool-cache/shard-reports --run-id "$(RUN_ID)" --attempt "$(RUN_ATTEMPT)" --output .tool-cache/shard-timings/coverage.json
+
+.PHONY: release-check release-build
+
+# The release workflow runs these on a pushed tag: the tag must name the final version of a
+# commit on main, and the wheel is built twice from the index, checked against its boundary
+# and delivered alone into dist/ only when both builds are byte-identical.
+# The builds need a temporary directory outside the checkout, which the workflow's own is not.
+release-check: .venv/bin/python
+	.venv/bin/python tools/release_check.py --json
+
+release-build: .venv/bin/python
+	TMPDIR="$(OUTSIDE_TMPDIR)" .venv/bin/python tools/wheel_boundary.py --json
+	TMPDIR="$(OUTSIDE_TMPDIR)" .venv/bin/python tools/repro_build.py --json --dist dist

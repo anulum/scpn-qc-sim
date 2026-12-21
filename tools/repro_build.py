@@ -22,6 +22,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -112,13 +113,17 @@ def _versions(root: Path) -> dict[str, str]:
     }
 
 
-def compare_builds(root: Path) -> tuple[tuple[BoundaryIssue, ...], dict[str, object]]:
-    """Build from two perturbed exports and compare the wheels.
+def compare_builds(
+    root: Path, dist: Path | None = None
+) -> tuple[tuple[BoundaryIssue, ...], dict[str, object]]:
+    """Build from two perturbed exports, compare the wheels and optionally deliver the first.
 
     Parameters
     ----------
     root : pathlib.Path
         The caller-selected checkout.
+    dist : pathlib.Path or None
+        A new or empty directory that receives the wheel, only when both builds are identical.
 
     Returns
     -------
@@ -137,6 +142,7 @@ def compare_builds(root: Path) -> tuple[tuple[BoundaryIssue, ...], dict[str, obj
         first = work / "a"
         second = work / "second-export-at-a-longer-path"
         digests: list[str] = []
+        wheels: list[Path] = []
         for index, export in enumerate((first, second)):
             issue = export_index(root, export)
             if issue is not None:
@@ -149,6 +155,11 @@ def compare_builds(root: Path) -> tuple[tuple[BoundaryIssue, ...], dict[str, obj
             if isinstance(wheel, BoundaryIssue):
                 return (wheel,), {}
             digests.append(hashlib.sha256(wheel.read_bytes()).hexdigest())
+            wheels.append(wheel)
+        if dist is not None and digests[0] == digests[1]:
+            delivered = _deliver(wheels[0], dist)
+            if isinstance(delivered, BoundaryIssue):
+                return (delivered,), {}
     facts: dict[str, object] = {
         "wheel_sha256": digests[0],
         "inputs": {
@@ -165,9 +176,22 @@ def compare_builds(root: Path) -> tuple[tuple[BoundaryIssue, ...], dict[str, obj
     return (), facts
 
 
+def _deliver(wheel: Path, dist: Path) -> BoundaryIssue | None:
+    """Copy the verified wheel into the new or empty directory ``dist``, the only file there."""
+    try:
+        dist.mkdir(parents=True, exist_ok=True)
+        if any(dist.iterdir()):
+            return BoundaryIssue("dist", "dist_not_empty")
+        shutil.copyfile(wheel, dist / wheel.name)
+    except OSError:
+        return BoundaryIssue("dist", "dist_unavailable", 3)
+    return None
+
+
 class _Arguments(argparse.Namespace):
     root: str
     json: bool
+    dist: str | None
 
 
 def main(argv: list[str] | None = None, *, output: TextIO | None = None) -> int:
@@ -189,6 +213,7 @@ def main(argv: list[str] | None = None, *, output: TextIO | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, exit_on_error=False)
     parser.add_argument("--root", default=".")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--dist", default=None)
     try:
         args, unknown = parser.parse_known_args(argv, namespace=_Arguments())
     except argparse.ArgumentError:
@@ -198,7 +223,8 @@ def main(argv: list[str] | None = None, *, output: TextIO | None = None) -> int:
         if unknown:
             issues, facts = (BoundaryIssue("invocation", "unknown_arguments", 4),), {}
         else:
-            issues, facts = compare_builds(Path(args.root))
+            dist = None if args.dist is None else Path(args.dist)
+            issues, facts = compare_builds(Path(args.root), dist)
     exit_code = max((issue.exit_code for issue in issues), default=0)
     document = {
         "gate": GATE,

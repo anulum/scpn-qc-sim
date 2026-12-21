@@ -164,6 +164,21 @@
       },
       "source_url": "https://github.com/actions/download-artifact/tree/9000827ccba6bdab643e8b6fd33ac0654aef8333",
       "action_bytes": 2635
+    },
+    {
+      "repo": "pypa/gh-action-pypi-publish",
+      "selected_tag": "v1.14.3",
+      "commit": "7245906fb61fa33a13554f9d5fb856fe61758086",
+      "action_path": "action.yml",
+      "action_sha256": "4833fe3c15180e27fc7af77018b1d8c670abf1f17958d45d5e0feb4f9acc5d3d",
+      "licence": {
+        "path": "LICENSE.md",
+        "spdx_id": "BSD-3-Clause",
+        "sha256": "f33ec675b00b860df75e681698f3f8a01e690d12ddb567288eac9abe39eb309d",
+        "bytes": 1650
+      },
+      "source_url": "https://github.com/pypa/gh-action-pypi-publish/tree/7245906fb61fa33a13554f9d5fb856fe61758086",
+      "action_bytes": 6501
     }
   ],
   "codeql_bundle": {
@@ -191,7 +206,8 @@
     "CodeQL service settings and real hosted executions remain unqualified.",
     "The Scorecard publication job pins ossf/scorecard-action by commit; that action runs its image by the tag v2.6.0, so the image digest observed at selection is recorded but not enforced by the runner. The Scorecard service's acceptance of a published result is not qualified.",
     "Local CPython 3.13.16 uses the separately recorded original source observation. Updated uv selects a newer standalone build of that same version for a fresh bootstrap; neither runtime byte equivalence nor hosted execution is qualified.",
-    "The artifact and cache services that carry the shard plan, the check report, the shard reports and the timing record are maintained externally. The combine job verifies the evidence it receives; a timing-cache miss changes only the shard plan, never which tests run."
+    "The artifact and cache services that carry the shard plan, the check report, the shard reports and the timing record are maintained externally. The combine job verifies the evidence it receives; a timing-cache miss changes only the shard plan, never which tests run.",
+    "The publishing job pins pypa/gh-action-pypi-publish by commit. That composite action generates a Docker container action at run time: in a consuming repository it runs the image ghcr.io/pypa/gh-action-pypi-publish by tag, and only in the action's own repository does it build from the Dockerfile, so the commit pin does not bind the image digest that publishes. Using it is an explicit owner acceptance of this residual. Protected tag rules, the pypi environment's approval controls and the exact trusted publisher binding are repository and PyPI settings, verified before the first release; PyPI's acceptance of the trusted publisher and of the attestations is not qualified until then."
   ],
   "workflow_definitions_prepared": true,
   "complete_pipeline_wiring_qualified": false,

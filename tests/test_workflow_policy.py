@@ -23,6 +23,7 @@ import yaml
 
 from check_repository_metadata import LIFECYCLE, REPOSITORY_NAME, SCOPE
 from check_workflow_policy import main, validate_workflow_policy
+from workflow_rules import RELEASE_ID_CHECK, RELEASE_WHEEL_CHECK
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "tools/check_workflow_policy.py"
@@ -334,3 +335,210 @@ def test_dependency_review_runs_only_on_pull_requests(candidate: Path, triggers:
         "path": ".github/workflows/dependency-review.yml",
         "code": "required_trigger_surface_filtered",
     } in _api(candidate, 2)
+
+
+RELEASE = ".github/workflows/publish.yml"
+
+
+def _release_workflow(candidate: Path) -> tuple[Path, dict[str, object]]:
+    path = candidate / RELEASE
+    document: dict[str, object] = yaml.safe_load(path.read_text())
+    return path, document
+
+
+def test_a_distribution_requires_the_release_workflow(candidate: Path) -> None:
+    """Refuse a repository that defines a distribution but has no release workflow."""
+    (candidate / RELEASE).unlink()
+    reasons = _api(candidate, 3)
+    assert {"path": ".github/workflows", "code": "workflow_set_not_classified"} in reasons
+    assert {"path": RELEASE, "code": "required_input_unavailable"} in reasons
+
+
+@pytest.mark.parametrize(
+    "pyproject",
+    [None, "[tool.other]\nname = 'none'\n", "[project\n"],
+    ids=["absent", "no_project", "malformed"],
+)
+def test_a_release_workflow_without_a_distribution_is_unclassified(
+    candidate: Path, pyproject: str | None
+) -> None:
+    """Refuse a release workflow where no distribution is defined; accept its absence there."""
+    target = candidate / "pyproject.toml"
+    if pyproject is None:
+        target.unlink()
+    else:
+        target.write_text(pyproject)
+    reasons = _api(candidate, 2)
+    assert {"path": ".github/workflows", "code": "workflow_set_not_classified"} in reasons
+    (candidate / RELEASE).unlink()
+    assert {"path": ".github/workflows", "code": "workflow_set_not_classified"} not in [
+        reason for reason in _api(candidate, validate_workflow_policy(candidate).exit_code)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "code"),
+    [
+        ("concurrency", {"group": "release"}, "release_workflow_fields_not_selected"),
+        ("on", {"push": {"branches": ["main"]}}, "release_triggers_not_selected"),
+        (
+            "on",
+            {"push": {"tags": ["v*"]}, "workflow_dispatch": {}},
+            "release_triggers_not_selected",
+        ),
+        ("permissions", {"contents": "read"}, "workflow_permissions_not_empty"),
+        ("env", {"PYTHONDONTWRITEBYTECODE": "1"}, "tooling_environment_not_selected"),
+        ("defaults", {"run": {"shell": "sh"}}, "tooling_environment_not_selected"),
+        ("jobs", {"build": {}}, "job_set_not_classified"),
+        ("jobs", [], "job_set_not_classified"),
+    ],
+)
+def test_release_workflow_top_level_mutations_are_refused(
+    candidate: Path, field: str, value: object, code: str
+) -> None:
+    """Hold the release workflow to its fields, tag trigger, empty authority and environment."""
+    path, document = _release_workflow(candidate)
+    document[field] = value
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+    assert {"path": RELEASE, "code": code} in _api(candidate, 2)
+
+
+@pytest.mark.parametrize(
+    ("job", "field", "value", "code"),
+    [
+        ("publish", "environment", "staging", "publish_job_contract_changed"),
+        (
+            "publish",
+            "permissions",
+            {"contents": "write", "id-token": "write"},
+            "publish_job_contract_changed",
+        ),
+        (
+            "build",
+            "permissions",
+            {"contents": "read", "id-token": "write"},
+            "build_job_contract_changed",
+        ),
+        ("build", "timeout-minutes", 120, "build_job_contract_changed"),
+    ],
+)
+def test_release_job_mutations_are_refused(
+    candidate: Path, job: str, field: str, value: object, code: str
+) -> None:
+    """Refuse any change to either release job, above all to who may publish and with what authority."""
+    path, document = _release_workflow(candidate)
+    jobs = document["jobs"]
+    assert isinstance(jobs, dict)
+    jobs[job][field] = value
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+    assert {"path": RELEASE, "code": code} in _api(candidate, 2)
+
+
+def test_a_release_workflow_that_reads_a_secret_is_refused(candidate: Path) -> None:
+    """Refuse a password beside trusted publishing, however the job contract is judged."""
+    path, document = _release_workflow(candidate)
+    jobs = document["jobs"]
+    assert isinstance(jobs, dict)
+    jobs["publish"]["steps"][-1]["with"]["password"] = "$" + "{{ secrets.PYPI_TOKEN }}"
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+    reasons = _api(candidate, 2)
+    assert {"path": RELEASE, "code": "secret_dependent_workflow_refused"} in reasons
+    assert {"path": RELEASE, "code": "publish_job_contract_changed"} in reasons
+
+
+@pytest.mark.parametrize(
+    ("data", "code"), [(b"- one\n- two\n", "workflow_not_object"), (b"a: [", None)]
+)
+def test_a_malformed_release_workflow_is_refused(
+    candidate: Path, data: bytes, code: str | None
+) -> None:
+    """Refuse a release workflow that is not one YAML object."""
+    (candidate / RELEASE).write_bytes(data)
+    reasons = _api(candidate, 2)
+    paths = [reason for reason in reasons if isinstance(reason, dict) and reason["path"] == RELEASE]
+    assert paths and (code is None or {"path": RELEASE, "code": code} in paths)
+
+
+def _bash(script: str, cwd: Path, environment: dict[str, str] | None = None) -> int:
+    """Run one release-job command as the runner does, with bash, and return its status."""
+    return subprocess.run(
+        ["/usr/bin/bash", "-e", "-o", "pipefail", "-c", script],
+        cwd=cwd,
+        env={"PATH": "/usr/bin:/bin", **(environment or {})},
+        capture_output=True,
+        check=False,
+        timeout=20,
+    ).returncode
+
+
+@pytest.mark.parametrize(
+    ("value", "admitted"),
+    [
+        ("1", True),
+        ("4521873360", True),
+        ("", False),
+        ("0", False),
+        ("01", False),
+        ("-1", False),
+        ("1,2", False),
+        ("1 2", False),
+        ("1\n2", False),
+        ("12a", False),
+        ("\u0661", False),
+    ],
+    ids=[
+        "one",
+        "large",
+        "empty",
+        "zero",
+        "leading_zero",
+        "negative",
+        "list",
+        "spaced",
+        "lines",
+        "suffix",
+        "arabic_digit",
+    ],
+)
+def test_the_publishing_job_admits_exactly_one_upload_id(
+    tmp_path: Path, value: str, admitted: bool
+) -> None:
+    """Admit one positive decimal artefact ID before download; the downloader would list or merge others."""
+    assert (_bash(RELEASE_ID_CHECK, tmp_path, {"DIST_ID": value}) == 0) is admitted
+
+
+def _wheel(directory: Path, name: str = "demo-1.0.0-py3-none-any.whl") -> Path:
+    directory.mkdir(exist_ok=True)
+    path = directory / name
+    path.write_bytes(b"wheel")
+    return path
+
+
+@pytest.mark.parametrize(
+    "layout",
+    ["empty", "two_wheels", "wheel_and_hidden", "source_archive", "directory", "link", "nested"],
+)
+def test_the_publishing_job_admits_exactly_one_regular_wheel(tmp_path: Path, layout: str) -> None:
+    """Refuse anything but one regular wheel file in dist/: no second, hidden, linked or nested entry."""
+    dist = tmp_path / "dist"
+    assert _bash(RELEASE_WHEEL_CHECK, tmp_path) != 0
+    _wheel(dist)
+    assert _bash(RELEASE_WHEEL_CHECK, tmp_path) == 0
+    shutil.rmtree(dist)
+    dist.mkdir()
+    if layout == "two_wheels":
+        _wheel(dist)
+        _wheel(dist, "demo-1.0.1-py3-none-any.whl")
+    elif layout == "wheel_and_hidden":
+        _wheel(dist)
+        (dist / ".extra").write_bytes(b"x")
+    elif layout == "source_archive":
+        (dist / "demo-1.0.0.tar.gz").write_bytes(b"sdist")
+    elif layout == "directory":
+        (dist / "demo-1.0.0-py3-none-any.whl").mkdir()
+    elif layout == "link":
+        target = _wheel(tmp_path / "elsewhere")
+        (dist / target.name).symlink_to(target)
+    elif layout == "nested":
+        _wheel(dist / "inner")
+    assert _bash(RELEASE_WHEEL_CHECK, tmp_path) != 0

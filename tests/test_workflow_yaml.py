@@ -170,5 +170,8 @@ def test_real_missing_yaml_package_is_unavailable_in_an_owned_environment(tmp_pa
     assert result.returncode == 3, result.stderr
     report = json.loads(result.stdout)
     assert report["status"] == "unavailable"
-    assert len(report["reasons"]) == 8
+    workflows = {path.name for path in (ROOT / ".github/workflows").glob("*.yml")}
+    assert {x["path"] for x in report["reasons"]} == {
+        ".github/workflows/" + name for name in workflows
+    }
     assert {x["code"] for x in report["reasons"]} == {"required_yaml_parser_unavailable"}

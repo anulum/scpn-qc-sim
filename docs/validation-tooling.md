@@ -210,6 +210,19 @@ Two exports of the files in the Git index, at different paths and with shifted m
 
 ::: repro_build
 
+## Release
+
+A release is a pushed tag `v<version>`; the release workflow `.github/workflows/publish.yml` is required in a
+repository that defines a distribution and is held to its exact contract by the workflow check. Its build job has no
+credential: `make release-check` requires the tag to name the version in `pyproject.toml`, that version to be a final
+or pre-release, and the tagged commit to be on `main`; `make release-build` checks the wheel boundary, builds the
+wheel twice as above and places it alone in `dist/` only when both builds are identical. The publishing job, the only
+one with an identity token, runs in the protected `pypi` environment, receives exactly that wheel by its artefact
+digest and uploads it with trusted publishing and attestations. No source distribution is published, because its
+reproducibility is not established.
+
+::: release_check
+
 ## Guard mutation
 
 Every decision guard of the package is removed, flipped at its comparison boundary, swapped between `and` and `or`, and moved by one in its integer literals. Every tracked source module is discovered; a guarded module missing from the hand-written expectations, or listed twice, fails the gate. The run reads the committed index, not the working tree: a tracked file whose checkout bytes differ, or a change during the run, fails it. Each mutant changes one token in place and keeps every other byte and line, so a comment or layout change is never a mutant; a condition over several lines is removed inside parentheses. Each module's tests first run unmutated, alone, in fixed order and with the same interpreter, plugins and options. That reference run must exit cleanly, deselect nothing and contain at least one test call that passes; skips and expected failures beside it are allowed, and every collected and deselected test, every phase outcome and the plugin record become the reference. A mutant is killed only when a test call that passed unmutated now fails by raising, with every other phase, the collection and the plugin record unchanged. At the end of each run the file of the module under test, once imported, is hashed and must equal the mutant; this checks the file on disk at session end, not the code that the import actually executed. A survivor, an error, a timeout, a setup or teardown failure, a skip or expected failure that appears, disappears or changes, an unexpected pass, a rewritten report, a changed collection, any change in the ordered plugin registrations or in the plugins active at any phase, each identified by its name and its class or module, a run without a passing call or guards that differ from the hand-written expectations fail the gate. An allowlist entry binds one mutant by its id and by the digests of its module and of the mutant, so any change to either makes it stale. An equivalent mutant needs a reviewed allowlist entry.
