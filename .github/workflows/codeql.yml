@@ -86,7 +86,7 @@ jobs:
         ram: 4096
         threads: 2
     - name: Analyse without publishing results
-      uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
+      uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
       with:
         upload: never
         upload-database: false
