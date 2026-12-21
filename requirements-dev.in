@@ -35,7 +35,7 @@ ruff==0.17.7
 toml-sort==0.26.0
 towncrier==26.9.0
 types-jsonschema==4.26.0.20261006
-types-Markdown==3.11.4.20261206
+types-Markdown==3.11.4.20261217
 types-PyYAML==6.0.12.20261206
 typos==1.53.0
 uv==0.13.14
