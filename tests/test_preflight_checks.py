@@ -9,12 +9,20 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
+import json
+import os
 import shutil
+import subprocess
+import sys
+from importlib.metadata import distributions
 from pathlib import Path
 
-import pytest
+from packaging.utils import canonicalize_name
 
-from preflight_checks import outside_temporary_directory, run_check
+from preflight_checks import main, run_check
+from repository_policy import DIRECTORIES, PUBLIC_PATHS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -115,14 +123,6 @@ def test_actual_secret_scanner_uses_only_public_projection(tmp_path: Path) -> No
 
 def test_single_named_check_cli_and_destination_failures(tmp_path: Path) -> None:
     """Exercise actual scoped child CLI and fixed invocation/output diagnostics."""
-    import io
-    import json
-    import os
-    import subprocess
-    import sys
-
-    from preflight_checks import main
-
     result = subprocess.run(
         [
             sys.executable,
@@ -162,16 +162,6 @@ def test_real_software_inventories_match_source_bytes_and_installed_versions(
     tmp_path: Path,
 ) -> None:
     """Exercise actual Make/native SBOM producers and compare independent source facts."""
-    import hashlib
-    import json
-    import os
-    import subprocess
-    from importlib.metadata import distributions
-
-    from packaging.utils import canonicalize_name
-
-    from repository_policy import DIRECTORIES, PUBLIC_PATHS
-
     for name in PUBLIC_PATHS - DIRECTORIES:
         destination = tmp_path / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -248,27 +238,47 @@ def test_outside_checkout_check_keeps_the_callers_temporary_directory() -> None:
     assert result.code == "check_passed"
 
 
-def test_outside_temporary_directory_prefers_the_callers_then_the_runners(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+ASK = """import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from preflight_checks import outside_temporary_directory
+
+print(outside_temporary_directory(Path(sys.argv[2])))
+"""
+
+
+def test_outside_temporary_directory_prefers_the_callers_then_the_runners(tmp_path: Path) -> None:
     """Keep an outside directory, use the runner's for an inside one, and never guess otherwise."""
     outside = tmp_path / "outside"
     outside.mkdir()
     checkout = tmp_path / "checkout"
     inside = checkout / ".tool-cache" / "tmp"
     inside.mkdir(parents=True)
-    monkeypatch.setenv("RUNNER_TEMP", str(outside))
-    monkeypatch.setattr("tempfile.tempdir", str(outside))
-    assert outside_temporary_directory(checkout) == str(outside.resolve())
-    monkeypatch.setattr("tempfile.tempdir", str(inside))
-    assert outside_temporary_directory(checkout) == str(outside)
-    monkeypatch.setattr("tempfile.tempdir", str(checkout))
-    assert outside_temporary_directory(checkout) == str(outside)
-    monkeypatch.setenv("RUNNER_TEMP", str(inside))
-    assert outside_temporary_directory(checkout) == str(checkout.resolve())
-    monkeypatch.setenv("RUNNER_TEMP", str(checkout))
-    assert outside_temporary_directory(checkout) == str(checkout.resolve())
-    monkeypatch.setenv("RUNNER_TEMP", "")
-    assert outside_temporary_directory(checkout) == str(checkout.resolve())
-    monkeypatch.delenv("RUNNER_TEMP")
-    assert outside_temporary_directory(checkout) == str(checkout.resolve())
+    script = tmp_path / "ask.py"
+    script.write_text(ASK)
+
+    def ask(temporary: Path, runner: Path | str | None) -> str:
+        """Ask a real process whose environment names both directories."""
+        environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(temporary)}
+        environment.pop("RUNNER_TEMP", None)
+        if runner is not None:
+            environment["RUNNER_TEMP"] = str(runner)
+        command = [sys.executable, "-m", "coverage", "run", "--branch", "--parallel-mode"]
+        command += ["--source=tools", str(script), str(ROOT / "tools"), str(checkout)]
+        result = subprocess.run(
+            command,
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        return result.stdout.strip()
+
+    assert ask(outside, outside) == str(outside.resolve())
+    for temporary in (inside, checkout):
+        assert ask(temporary, outside) == str(outside)
+    for runner in (inside, checkout, "", None):
+        assert ask(checkout, runner) == str(checkout.resolve())

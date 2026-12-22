@@ -16,6 +16,12 @@ SCPN-QC-SIM — repository foundation
 
 ### Added
 
+- The tests of the repository tools and of the entry points no longer replace a function, a stream or a program. They
+  run the real tools on real repositories, packages, file names and processes with one thing broken: a project that
+  does not build, install or import, an index Git cannot read, two files that pin each other, a mutant that does not
+  compile. The installed-wheel check takes the time limit of one installed process as a parameter, and every test a
+  reviewed equivalent mutant cites must exist. The shared foundation tools are release 0.2.2, whose release workflow
+  contract now has its own test.
 - Release workflow. A pushed tag `v<version>` builds the wheel without any credential, after `make release-check`
   confirms the tag names the final version of a commit on `main`; `make release-build` checks the wheel boundary and
   delivers the wheel only when two independent builds are byte-identical. The publishing job runs in the protected

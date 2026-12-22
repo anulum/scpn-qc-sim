@@ -11,30 +11,25 @@ from __future__ import annotations
 
 import io
 import json
-import runpy
+import os
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-import dead_code_report
 from dead_code_report import MIN_CONFIDENCE, main, report
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _root(tmp_path: Path, vulture: str | None) -> Path:
-    """Build a checkout whose ``.venv/bin/vulture`` is ``vulture`` (a script) or the real tool."""
+def _root(tmp_path: Path) -> Path:
+    """Build a checkout with empty source folders and the real vulture of this environment."""
     for name in ("src", "tools", "tests"):
         (tmp_path / name).mkdir()
     bin_dir = tmp_path / ".venv" / "bin"
     bin_dir.mkdir(parents=True)
-    target = bin_dir / "vulture"
-    if vulture is None:
-        target.symlink_to(ROOT / ".venv" / "bin" / "vulture")
-    else:
-        target.write_text("#!/bin/sh\n" + vulture, encoding="utf-8")
-        target.chmod(0o755)
+    (bin_dir / "vulture").symlink_to(ROOT / ".venv" / "bin" / "vulture")
     return tmp_path
 
 
@@ -56,7 +51,7 @@ def test_the_repository_report_is_readable() -> None:
 
 def test_a_planted_unused_function_is_reported_and_does_not_fail(tmp_path: Path) -> None:
     """An unused function is a finding with its path, line and confidence; the exit stays zero."""
-    root = _root(tmp_path, None)
+    root = _root(tmp_path)
     (root / "src" / "planted.py").write_text(
         "def used() -> int:\n    return 1\n\n\ndef never_called() -> int:\n    return used()\n",
         encoding="utf-8",
@@ -77,20 +72,22 @@ def test_a_planted_unused_function_is_reported_and_does_not_fail(tmp_path: Path)
 
 def test_a_clean_tree_reports_nothing(tmp_path: Path) -> None:
     """No finding: an empty report, exit zero."""
-    root = _root(tmp_path, None)
+    root = _root(tmp_path)
     assert report(root) == {"status": "report", "count": 0, "findings": []}
 
 
 @pytest.mark.parametrize(
-    ("script", "reason"),
+    ("name", "source", "reason"),
     [
-        ("exit 1\n", "vulture did not complete"),
-        ("echo 'not a finding'\nexit 3\n", "unparsed vulture output"),
+        ("broken.py", "def broken(:\n", "vulture did not complete"),
+        ("a:b.py", "def never_called():\n    pass\n", "unparsed vulture output"),
     ],
 )
-def test_a_tool_failure_exits_two(tmp_path: Path, script: str, reason: str) -> None:
-    """Another exit status or an unreadable line is a failure of the lane, not a report."""
-    code, document = _run(["--root", str(_root(tmp_path, script))])
+def test_a_tool_failure_exits_two(tmp_path: Path, name: str, source: str, reason: str) -> None:
+    """Refuse a real vulture run that fails on a file, and one whose finding has no readable path."""
+    root = _root(tmp_path)
+    (root / "src" / name).write_text(source, encoding="utf-8")
+    code, document = _run(["--root", str(root)])
     assert (code, document) == (2, {"status": "error", "reason": reason})
 
 
@@ -100,13 +97,27 @@ def test_a_missing_tool_exits_two(tmp_path: Path) -> None:
     assert (code, document) == (2, {"status": "error", "reason": "vulture unavailable"})
 
 
-def test_module_runs_as_a_script(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_module_runs_as_a_script() -> None:
     """``python tools/dead_code_report.py`` exits with the entry point's code."""
-    monkeypatch.setattr(sys, "argv", ["dead_code_report", "--root", str(ROOT)])
-    monkeypatch.delitem(sys.modules, dead_code_report.__name__)
-    with pytest.raises(SystemExit) as raised:
-        runpy.run_module(dead_code_report.__name__, run_name="__main__")
-    assert raised.value.code == 0
-    assert json.loads(capsys.readouterr().out)["status"] == "report"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "coverage",
+            "run",
+            "--branch",
+            "--parallel-mode",
+            "--source=tools",
+            str(ROOT / "tools" / "dead_code_report.py"),
+            "--root",
+            str(ROOT),
+        ],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["status"] == "report"

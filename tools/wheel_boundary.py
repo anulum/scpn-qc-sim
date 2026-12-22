@@ -44,6 +44,7 @@ UV = ".venv/bin/uv"
 PYTHON = ".venv/bin/python"
 CASES = "tools/wheel_boundary_cases.json"
 MAX_REPORT_BYTES = 1_048_576
+CHILD_TIMEOUT = 120.0
 _PROBE = """
 import importlib, importlib.metadata as md, json, sys, sysconfig
 from pathlib import Path
@@ -328,11 +329,13 @@ def _install(root: Path, wheel: Path, environment_dir: Path, cache: Path) -> Pat
     return python
 
 
-def _child(command: Sequence[str], work: Path, cache: Path) -> tuple[int, object] | BoundaryIssue:
+def _child(
+    command: Sequence[str], work: Path, cache: Path, timeout: float
+) -> tuple[int, object] | BoundaryIssue:
     with tempfile.TemporaryFile() as stdout:
         try:
             returncode, _ = run_child(
-                command, cwd=work, timeout=120, environment=_environment(cache), stdout=stdout
+                command, cwd=work, timeout=timeout, environment=_environment(cache), stdout=stdout
             )
         except ChildUnavailableError:
             return BoundaryIssue("child", "child_unavailable", 3)
@@ -372,7 +375,12 @@ def _population_issues(probe: object, project: Project) -> list[BoundaryIssue]:
 
 
 def _case_issues(
-    case: Mapping[str, object], environment_dir: Path, work: Path, cache: Path, project: Project
+    case: Mapping[str, object],
+    environment_dir: Path,
+    work: Path,
+    cache: Path,
+    project: Project,
+    timeout: float,
 ) -> list[BoundaryIssue]:
     name = str(case.get("name"))
     argv = case.get("argv")
@@ -392,7 +400,10 @@ def _case_issues(
     for relative, text in sorted(files.items()):
         (directory / str(relative)).write_text(str(text), encoding="utf-8")
     result = _child(
-        [str(environment_dir / "bin" / str(argv[0])), *map(str, argv[1:])], directory, cache
+        [str(environment_dir / "bin" / str(argv[0])), *map(str, argv[1:])],
+        directory,
+        cache,
+        timeout,
     )
     if isinstance(result, BoundaryIssue):
         return [result]
@@ -424,13 +435,18 @@ def _lock_names(root: Path) -> frozenset[str]:
     return frozenset(names)
 
 
-def check_boundary(root: Path) -> tuple[tuple[BoundaryIssue, ...], dict[str, object]]:
+def check_boundary(
+    root: Path, *, child_timeout: float = CHILD_TIMEOUT
+) -> tuple[tuple[BoundaryIssue, ...], dict[str, object]]:
     """Run the whole installed-artefact boundary.
 
     Parameters
     ----------
     root : pathlib.Path
         The caller-selected checkout.
+    child_timeout : float
+        Seconds after which the probe or one case of the installed package is stopped and
+        reported as unavailable.
 
     Returns
     -------
@@ -453,7 +469,7 @@ def check_boundary(root: Path) -> tuple[tuple[BoundaryIssue, ...], dict[str, obj
     except (OSError, UnicodeError, ValueError, KeyError, TypeError):
         return (BoundaryIssue(CASES, "boundary_inputs_unavailable", 3),), {}
     issues: list[BoundaryIssue] = []
-    if project.distribution in locked or project.import_name.replace("_", "-") in locked:
+    if project.import_name.replace("_", "-") in locked:
         issues.append(BoundaryIssue("requirements-dev.txt", "distribution_name_collides"))
     with tempfile.TemporaryDirectory(prefix="wheel-boundary-", dir=base) as temporary:
         work = Path(temporary)
@@ -476,7 +492,12 @@ def check_boundary(root: Path) -> tuple[tuple[BoundaryIssue, ...], dict[str, obj
             "distribution": project.distribution,
             "modules": [str(entry["module"]) for entry in CAPABILITIES],
         }
-        probe = _child([str(python), "-I", "-c", _PROBE, json.dumps(spec)], work / "cases", cache)
+        probe = _child(
+            [str(python), "-I", "-c", _PROBE, json.dumps(spec)],
+            work / "cases",
+            cache,
+            child_timeout,
+        )
         if isinstance(probe, BoundaryIssue):
             issues.append(probe)
         else:
@@ -487,7 +508,14 @@ def check_boundary(root: Path) -> tuple[tuple[BoundaryIssue, ...], dict[str, obj
             for case in cases:
                 if isinstance(case, dict):
                     issues.extend(
-                        _case_issues(case, work / "environment", work / "cases", cache, project)
+                        _case_issues(
+                            case,
+                            work / "environment",
+                            work / "cases",
+                            cache,
+                            project,
+                            child_timeout,
+                        )
                     )
                 else:
                     issues.append(BoundaryIssue(CASES, "case_invalid", 4))

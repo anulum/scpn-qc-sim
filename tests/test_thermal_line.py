@@ -12,8 +12,9 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import re
-import runpy
+import subprocess
 import sys
 from decimal import Decimal, localcontext
 from importlib import resources
@@ -24,10 +25,13 @@ import pytest
 from jsonschema import Draft202012Validator
 from jsonschema.protocols import Validator
 
-from scpn_qc_sim import thermal_line
 from scpn_qc_sim.thermal_line import SCHEMA_ID, main, predict_occupation
 
 ROOT = Path(__file__).resolve().parents[1]
+COVERED = [
+    *(sys.executable, "-m", "coverage", "run"),
+    *("--branch", "--parallel-mode", "--source=src"),
+]
 SCHEMA_PATH = ROOT / "schemas" / f"{SCHEMA_ID}.schema.json"
 ARGUMENTS = [
     *("--frequency-hz", "5e9", "--source-k", "300"),
@@ -186,25 +190,18 @@ def test_entry_point_refuses_through_the_argument_parser(
     assert "scpn-qc-sim thermal-line predict" in captured.err
 
 
-def test_entry_point_defaults_to_the_process_arguments(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Without arguments the entry point reads the process arguments and standard output."""
-    monkeypatch.setattr(sys, "argv", ["thermal_line", *ARGUMENTS])
-    assert main() == 0
-    assert capsys.readouterr().out == _run(ARGUMENTS)[1]
-
-
-def test_module_runs_as_a_script(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """``python -m scpn_qc_sim.thermal_line`` exits with the entry point's code."""
-    monkeypatch.setattr(sys, "argv", ["thermal_line", *ARGUMENTS])
-    monkeypatch.delitem(sys.modules, thermal_line.__name__)
-    with pytest.raises(SystemExit) as raised:
-        runpy.run_module(thermal_line.__name__, run_name="__main__")
-    assert raised.value.code == 0
-    assert capsys.readouterr().out == _run(ARGUMENTS)[1]
+def test_module_runs_as_a_script() -> None:
+    """``python -m scpn_qc_sim.thermal_line`` reads its process arguments and prints the report."""
+    result = subprocess.run(
+        [*COVERED, "-m", "scpn_qc_sim.thermal_line", *ARGUMENTS],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(ROOT / "src")},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert (result.returncode, result.stdout) == (0, _run(ARGUMENTS)[1]), result.stderr
 
 
 def _validator() -> Validator:

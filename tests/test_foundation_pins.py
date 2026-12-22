@@ -11,15 +11,16 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-import foundation_pins
-from command_runner import ChildUnavailableError
 from foundation_facts import SAMPLE
-from foundation_pins import PinError, holders, main, repin, sha256, stale
+from foundation_pins import MAX_PASSES, PinError, holders, main, repin, sha256, stale
 
 ROOT = Path(__file__).resolve().parents[1]
 GIT = "/usr/bin/git"
@@ -40,7 +41,12 @@ def _checkout(root: Path) -> Path:
     (root / "tools/foundation.toml").write_text(facts, encoding="utf-8")
     (root / "tools/holder.py").write_text(f'PIN = "{sha256(receipt)}"\n', encoding="utf-8")
     _git(root, "init", "-q", "-b", "main")
-    _git(root, "-c", "user.name=t", "-c", "user.email=t@invalid", "add", "-A")
+    _commit(root)
+    return root
+
+
+def _commit(root: Path) -> None:
+    _git(root, "add", "-A")
     _git(
         root,
         "-c",
@@ -54,7 +60,6 @@ def _checkout(root: Path) -> Path:
         "-m",
         "fixture",
     )
-    return root
 
 
 def _report(arguments: list[str]) -> tuple[int, dict[str, object]]:
@@ -116,10 +121,8 @@ def test_a_missing_receipt_is_stale(tmp_path: Path) -> None:
     }
 
 
-def test_an_ambiguous_or_cyclic_pin_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Refuse a digest shared by two files that now differ, and pins that never settle."""
+def test_an_ambiguous_pin_is_refused(tmp_path: Path) -> None:
+    """Refuse a digest that belonged to two files which now differ."""
     root = _checkout(tmp_path / "repo")
     old = sha256(b'{"receipt": 1}\n')
     (root / "tools/twin.json").write_bytes(b'{"receipt": 1}\n')
@@ -133,46 +136,57 @@ def test_an_ambiguous_or_cyclic_pin_is_refused(
     history = {name: {old} for name in tracked}
     with pytest.raises(PinError, match="belongs to files that now differ"):
         repin(root, tracked, history)
-    monkeypatch.setattr(foundation_pins, "MAX_PASSES", 0)
-    with pytest.raises(PinError, match="did not settle"):
-        repin(root, tracked, {})
+
+
+def test_two_files_that_pin_each_other_never_settle(tmp_path: Path) -> None:
+    """Refuse a real cycle: each file pins the other, so every new pin changes the file it is in."""
+    root = _checkout(tmp_path / "repo")
+    first, second = root / "tools/first.py", root / "tools/second.py"
+    first.write_text("FIRST = 1\n", encoding="utf-8")
+    second.write_text(f'PIN = "{sha256(first.read_bytes())}"\n', encoding="utf-8")
+    _commit(root)
+    first.write_text(f'PIN = "{sha256(second.read_bytes())}"\n', encoding="utf-8")
     code, report = _report(["--root", str(root), "--write"])
     assert (code, report["status"]) == (2, "refused")
+    assert report["reasons"] == [
+        {"path": "pins", "code": f"the pins did not settle within {MAX_PASSES} passes"}
+    ]
 
 
-def test_unavailable_inputs_and_invalid_invocations(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Report unreadable facts, an unavailable Git and an invalid invocation."""
+def test_unavailable_inputs_and_invalid_invocations(tmp_path: Path) -> None:
+    """Report unreadable facts, a checkout Git cannot enter or read, and an invalid invocation."""
     assert _report(["--root", str(tmp_path), "--check"])[0] == 3
     assert _report(["--check", "--write"])[0] == 4
     assert _report([])[0] == 4
+    unavailable = [{"path": "git", "code": "git_unavailable"}]
+    code, report = _report(["--root", str(tmp_path / "absent"), "--write"])
+    assert (code, report["reasons"]) == (3, unavailable)
     root = _checkout(tmp_path / "repo")
-
-    def unavailable(*arguments: object, **keywords: object) -> object:
-        raise ChildUnavailableError("git")
-
-    monkeypatch.setattr(foundation_pins, "run_child", unavailable)
-    assert _report(["--root", str(root), "--write"])[0] == 3
-    monkeypatch.setattr(foundation_pins, "run_child", lambda *a, **k: (128, b""))
-    assert _report(["--root", str(root), "--write"])[0] == 3
+    shutil.rmtree(root / ".git")
+    (root / ".git").write_text("gitdir: /nonexistent\n", encoding="utf-8")
+    code, report = _report(["--root", str(root), "--write"])
+    assert (code, report["reasons"]) == (3, unavailable)
 
 
 def test_an_untracked_head_file_has_no_earlier_digest(tmp_path: Path) -> None:
-    """Treat a file that is new since HEAD as one without earlier digests."""
+    """Leave the pins beside a file that is new since HEAD alone.
+
+    Git shows nothing for such a file at HEAD, and the digest of nothing is a real pin of an empty
+    file, so it must not count as an earlier digest of the new one.
+    """
     root = _checkout(tmp_path / "repo")
-    (root / "tools/new.py").write_text("NEW = 1\n", encoding="utf-8")
-    _git(root, "add", "tools/new.py")
-    history = foundation_pins._head_digests(root, ["tools/new.py", "tools/holder.py"])
-    assert history["tools/new.py"] == set()
-    assert len(history["tools/holder.py"]) == 1
+    (root / "tools/new.json").write_text("{}\n", encoding="utf-8")
+    digest = sha256((root / "tools/new.json").read_bytes())
+    pin = f'NEW = "{digest}"\nEMPTY = "{sha256(b"")}"\n'
+    (root / "tools/pins_new.py").write_text(pin, encoding="utf-8")
+    _git(root, "add", "tools/new.json", "tools/pins_new.py")
+    code, report = _report(["--root", str(root), "--write"])
+    assert (code, report["changes"]) == (0, [])
+    assert (root / "tools/pins_new.py").read_text(encoding="utf-8") == pin
 
 
 def test_the_command_runs_as_its_own_process() -> None:
     """Run the pin check of this checkout as a script, under coverage."""
-    import os
-    import sys
-
     result = subprocess.run(
         [
             sys.executable,

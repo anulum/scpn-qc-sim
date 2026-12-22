@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -18,8 +19,7 @@ from pathlib import Path
 
 import pytest
 
-import check_accessibility
-from check_accessibility import AXE, SITE, AccessibilityIssue, main
+from check_accessibility import AXE, MAX_PAGES, SITE, AccessibilityIssue, main
 from check_accessibility import check_accessibility as run_check
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -79,26 +79,41 @@ def test_missing_inputs_and_browser_are_unavailable(checkout: Path, tmp_path: Pa
 
 
 def test_a_long_caller_temporary_directory_does_not_stop_the_browser(
-    checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    checkout: Path, tmp_path: Path
 ) -> None:
     """The browser starts even when the caller's TMPDIR is longer than a socket path may be."""
     long = tmp_path / ("t" * 60) / ("m" * 60) / ("p" * 60)
     long.mkdir(parents=True)
-    monkeypatch.setenv("TMPDIR", str(long))
     _page(checkout, "index.html", CLEAN)
-    assert run_check(checkout).exit_code == 0
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SOURCE / "tools" / "check_accessibility.py"),
+            "--root",
+            str(checkout),
+            "--json",
+        ],
+        cwd=SOURCE,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(long)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)["status"] == "pass"
 
 
-def test_page_limit_refuses_before_any_browser_starts(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A site above the page bound refuses without serving it."""
-    _page(checkout, "a.html", CLEAN)
-    _page(checkout, "b.html", CLEAN)
-    monkeypatch.setattr(check_accessibility, "MAX_PAGES", 1)
+def test_page_limit_refuses_before_any_browser_starts(checkout: Path) -> None:
+    """A site one page above the bound refuses without serving it; its missing axe-core is never read."""
+    for number in range(MAX_PAGES + 1):
+        _page(checkout, f"{number}.html", CLEAN)
+    (checkout / AXE).unlink()
     assert run_check(checkout).as_dict()["reasons"] == [
         {"path": SITE, "code": "page_limit_exceeded"}
     ]
+    (checkout / SITE / "0.html").unlink()
+    assert run_check(checkout).as_dict()["reasons"] == [{"path": AXE, "code": "axe_unavailable"}]
 
 
 def test_the_built_site_passes() -> None:

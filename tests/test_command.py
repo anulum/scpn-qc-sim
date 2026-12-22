@@ -10,12 +10,21 @@
 from __future__ import annotations
 
 import io
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
 from scpn_qc_sim import __version__, thermal_line
 from scpn_qc_sim.command import main
 
+ROOT = Path(__file__).resolve().parents[1]
+COVERED = [
+    *(sys.executable, "-m", "coverage", "run"),
+    *("--branch", "--parallel-mode", "--source=src"),
+]
 ARGUMENTS = ["--frequency-hz", "5e9", "--source-k", "300", "--stage", "fourK", "4", "20"]
 _INVALID = '{"code": "invalid_arguments", "status": "invalid_invocation"}\n'
 
@@ -69,10 +78,18 @@ def test_help_lists_the_group(flag: str) -> None:
     assert "thermal-line  predict --frequency-hz HZ --source-k K" in text
 
 
-def test_command_defaults_to_the_process_arguments(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Without arguments the command reads the process arguments and standard output."""
-    monkeypatch.setattr("sys.argv", ["scpn-qc-sim", "--help"])
-    assert main() == 0
-    assert capsys.readouterr().out.startswith("usage: scpn-qc-sim GROUP ACTION ARGUMENTS\n")
+def test_command_reads_the_arguments_and_output_of_its_process(tmp_path: Path) -> None:
+    """An entry script like the installed command's reads a real process's arguments and output."""
+    script = tmp_path / "scpn-qc-sim"
+    script.write_text("import sys\n\nfrom scpn_qc_sim.command import main\n\nsys.exit(main())\n")
+    result = subprocess.run(
+        [*COVERED, str(script), "--help"],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(ROOT / "src")},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("usage: scpn-qc-sim GROUP ACTION ARGUMENTS\n")

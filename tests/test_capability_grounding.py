@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -18,6 +20,7 @@ from typing import Any
 import pytest
 
 from capability_grounding import (
+    MAX_GIT_BYTES,
     MAX_SOURCE_BYTES,
     heading_slug,
     inspect_capability_grounding,
@@ -195,22 +198,38 @@ def test_invalid_and_linked_roots(tmp_path: Path) -> None:
     assert [x.code for x in inspect_capability_grounding(link, [ENTRY])] == ["root_link_refused"]
 
 
-@pytest.mark.parametrize("outcome", ["unavailable", "failed", "oversize", "undecodable"])
-def test_git_index_unavailable(tree: Path, monkeypatch: pytest.MonkeyPatch, outcome: str) -> None:
-    """Report an unavailable index when Git cannot start, fails or answers out of bounds."""
-    import capability_grounding
-    from command_runner import ChildUnavailableError
+def _codes(root: Path) -> list[str]:
+    return [x.code for x in inspect_capability_grounding(root, [ENTRY])]
 
-    def child(*_: object, **__: object) -> tuple[int, bytes]:
-        if outcome == "unavailable":
-            raise ChildUnavailableError("FileNotFoundError")
-        if outcome == "failed":
-            return 128, b""
-        if outcome == "oversize":
-            return 0, b"x" * (capability_grounding.MAX_GIT_BYTES + 1)
-        return 0, b"\xff"
 
-    monkeypatch.setattr(capability_grounding, "run_child", child)
-    assert [x.code for x in inspect_capability_grounding(tree, [ENTRY])] == [
-        "git_query_unavailable"
-    ]
+def test_an_index_git_cannot_read_is_unavailable(tree: Path) -> None:
+    """Report an unavailable index for an absent checkout and one whose Git directory is gone."""
+    assert _codes(tree / "absent") == ["git_query_unavailable"]
+    shutil.rmtree(tree / ".git")
+    (tree / ".git").write_text("gitdir: /nonexistent\n", encoding="utf-8")
+    assert _codes(tree) == ["git_query_unavailable"]
+
+
+def test_an_index_with_an_undecodable_name_is_unavailable(tree: Path) -> None:
+    """Report an unavailable index when a tracked file's real name is not UTF-8."""
+    (tree / os.fsdecode(b"\xff.txt")).write_bytes(b"")
+    _git(tree, "add", "-A")
+    assert _codes(tree) == ["git_query_unavailable"]
+
+
+def test_an_index_above_the_byte_bound_is_unavailable(tree: Path) -> None:
+    """Report an unavailable index when its real listing is longer than the accepted bound."""
+    width = 200
+    blob = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    entries = "".join(
+        f"100644 {blob}\t{number:0{width}d}\n" for number in range(MAX_GIT_BYTES // width)
+    )
+    subprocess.run(
+        ["/usr/bin/git", "update-index", "--index-info"],
+        cwd=tree,
+        input=entries.encode(),
+        check=True,
+        capture_output=True,
+        timeout=60,
+    )
+    assert _codes(tree) == ["git_query_unavailable"]

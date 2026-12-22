@@ -14,27 +14,29 @@ its weak tests are the negative control that the gate must refuse.
 from __future__ import annotations
 
 import ast
-import dataclasses
 import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
 import guard_mutation
-from capability_grounding import tracked_files
-from command_runner import ChildUnavailableError
-from guard_mutation import Mutant, enumerate_guards, generate_mutants, main, run_mutation
-from repository_policy import InventoryIssue
+from guard_mutation import enumerate_guards, generate_mutants, main, run_mutation
 from wheel_boundary import BoundaryIssue
 
 ROOT = Path(__file__).resolve().parents[1]
+TOOL = ROOT / "tools" / "guard_mutation.py"
 PYTHON = Path(sys.executable)
 MODULE = """def check(value: int) -> str:
     if value < 0:
@@ -106,12 +108,68 @@ def make_repository(
 
 
 @pytest.fixture
-def outside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Use a temporary base outside every fixture repository."""
-    base = tmp_path / "temporary"
-    base.mkdir()
-    monkeypatch.setattr("tempfile.tempdir", str(base))
+def outside(tmp_path: Path) -> Path:
+    """Name a fixture repository; the caller's temporary base always lies outside it."""
     return tmp_path / "repository"
+
+
+class GitGoesAway:
+    """Let the real Git of one repository work for ``allowed`` processes, then act and break it.
+
+    The repository's configuration includes a named pipe, so every Git process waits there until
+    this class answers it. The first ``allowed`` processes read an empty include. While the next one
+    waits, ``act`` runs once; that process and all later ones then read an invalid configuration
+    and fail, unless ``act`` alone is wanted (``broken`` false). Nothing of the tool is replaced.
+    """
+
+    def __init__(
+        self,
+        root: Path,
+        allowed: int,
+        act: Callable[[], object] | None = None,
+        *,
+        broken: bool = True,
+    ) -> None:
+        self.pipe = root.parent / f"{root.name}-git-include"
+        self.allowed, self.act, self.broken = allowed, act, broken
+        self.processes: list[str] = []
+        self.stopped = threading.Event()
+        os.mkfifo(self.pipe)
+        with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+            config.write(f"[include]\n\tpath = {self.pipe}\n")
+        self.children = Path(f"/proc/self/task/{threading.get_native_id()}/children")
+        self.server = threading.Thread(target=self._serve)
+
+    def _serve(self) -> None:
+        while True:
+            # A Git process that already failed may close the pipe before it is answered again.
+            with suppress(BrokenPipeError), self.pipe.open("wb", buffering=0) as answer:
+                if self.stopped.is_set():
+                    return
+                self.processes += [
+                    child
+                    for child in self.children.read_text().split()
+                    if child not in self.processes
+                ]
+                if len(self.processes) > self.allowed:
+                    act, self.act = self.act, None
+                    if act is not None:
+                        act()
+                    if self.broken:
+                        answer.write(b"[broken\n")
+
+    def __enter__(self) -> GitGoesAway:
+        """Start answering the repository's Git processes."""
+        self.server.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        """Release a waiting server and end it."""
+        self.stopped.set()
+        reader = os.open(self.pipe, os.O_RDONLY | os.O_NONBLOCK)
+        self.server.join(timeout=30)
+        os.close(reader)
+        assert not self.server.is_alive()
 
 
 def _run_mutation(root: Path, **keywords: Any) -> tuple[tuple[BoundaryIssue, ...], dict[str, Any]]:
@@ -335,66 +393,99 @@ def test_unavailable_inputs(outside: Path) -> None:
     assert _codes(run_mutation(repository, python=PYTHON)) == {"module_unavailable", "no_mutants"}
 
 
-def test_error_outcomes_fail_the_gate(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Count a mutant that does not compile and a failed copy as errors, never as kills."""
-    repository = make_repository(outside)
-    broken = Mutant(
-        "src/pkg/mod.py::check#0::remove", "src/pkg/mod.py", 2, "remove", "def check(:\n"
+WALRUS = """def check(value):
+    if (found := value > 3):
+        return "big"
+
+    def inner():
+        nonlocal found
+        found = False
+
+    inner()
+    return "small"
+"""
+
+
+def test_a_mutant_that_does_not_compile_is_an_error(outside: Path) -> None:
+    """Count as an error a mutant whose syntax tree parses but whose module cannot be compiled.
+
+    Removing this condition removes the only binding of the name that ``nonlocal`` needs.
+    """
+    tests = (
+        "from pkg.mod import check\n\n\ndef test_check() -> None:\n"
+        "    assert check(4) == 'big' and check(3) == 'small' and check(5) == 'big'\n"
     )
-    monkeypatch.setattr(guard_mutation, "generate_mutants", lambda path, source: [broken])
-    assert _codes(run_mutation(repository, python=PYTHON)) == {"mutant_error"}
-    working = Mutant("src/pkg/mod.py::check#0::remove", "src/pkg/mod.py", 2, "remove", MODULE)
-    monkeypatch.setattr(guard_mutation, "generate_mutants", lambda path, source: [working])
-    real_copy = shutil.copytree
-
-    def copy_failing_for_mutants(*arguments: Any, **keywords: Any) -> Any:
-        if Path(arguments[1]).name.startswith("mutant-"):
-            raise OSError("copy failed")
-        return real_copy(*arguments, **keywords)
-
-    monkeypatch.setattr(shutil, "copytree", copy_failing_for_mutants)
-    assert _codes(run_mutation(repository, python=PYTHON)) == {"mutant_error"}
-
-    def copy_failing_always(*arguments: Any, **keywords: Any) -> Any:
-        raise OSError("copy failed")
-
-    monkeypatch.setattr(shutil, "copytree", copy_failing_always)
-    assert _codes(run_mutation(repository, python=PYTHON)) == {"baseline_unavailable"}
+    guards = [{"function": "check", "kind": "return", "count": 1}]
+    repository = make_repository(outside, tests, module=WALRUS, guards=guards)
+    issues, facts = _run_mutation(repository, python=PYTHON, workers=2)
+    outcomes = {row["mutant_id"].rsplit("::", 1)[1]: row["outcome"] for row in facts["report"]}
+    assert outcomes["remove"] == "ERROR"
+    assert {"KILLED"} == {value for name, value in outcomes.items() if name != "remove"}
+    assert _codes((issues, facts)) == {"mutant_error"}
 
 
-def test_working_tree_change_and_tree_digest(
-    outside: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Refuse a run during which the checkout changed, and digest absent tracked files."""
+def test_a_copy_that_cannot_be_made_is_never_a_kill(outside: Path) -> None:
+    """Refuse a mutant, or a second module's baseline, whose folder the tests themselves occupy."""
+    occupy = STRONG + (
+        "\n\ndef test_occupy() -> None:\n    from pathlib import Path\n\n"
+        "    (Path.cwd().parent / 'mutant-0').mkdir(exist_ok=True)\n"
+    )
+    issues, facts = _run_mutation(make_repository(outside, occupy), python=PYTHON)
+    assert facts["outcomes"]["ERROR"] == 1
+    assert _codes((issues, facts)) == {"mutant_error"}
+    shutil.rmtree(outside)
+    repository = make_repository(outside, occupy.replace("mutant-0", "baseline-1"))
+    (repository / "src/pkg/other.py").write_text(MODULE, encoding="utf-8")
+    other = STRONG.replace("pkg.mod", "pkg.other")
+    (repository / "tests/test_other.py").write_text(other, encoding="utf-8")
+    path = repository / guard_mutation.EXPECTATIONS
+    expectations = json.loads(path.read_text(encoding="utf-8"))
+    (entry,) = expectations["modules"]
+    expectations["modules"].append(
+        {**entry, "path": "src/pkg/other.py", "tests": ["tests/test_other.py"]}
+    )
+    _write(repository, guard_mutation.EXPECTATIONS, expectations)
+    assert _codes(run_mutation(repository, python=PYTHON, workers=1)) == {"baseline_unavailable"}
+
+
+def test_tests_that_change_the_checkout_refuse_the_result(outside: Path) -> None:
+    """Refuse a run whose own tests rewrote a tracked file of the checkout it was started on."""
+    change = STRONG + (
+        "\n\ndef test_change() -> None:\n    from pathlib import Path\n\n"
+        f"    Path({str(outside / 'src/pkg/__init__.py')!r}).write_text('CHANGED = 1\\n')\n"
+    )
+    issues, facts = _run_mutation(make_repository(outside, change), python=PYTHON)
+    assert _codes((issues, facts)) == {"working_tree_changed", "worktree_differs_from_index"}
+    assert set(facts["outcomes"]) == {"KILLED"}
+
+
+def test_a_deleted_tracked_file_is_refused(outside: Path) -> None:
+    """Digest a tracked file that is gone as absent, and refuse the checkout that lacks it."""
     repository = make_repository(outside)
-    digests = iter(["before", "after"])
-    monkeypatch.setattr(guard_mutation, "_tree_digest", lambda root: next(digests))
-    assert "working_tree_changed" in _codes(run_mutation(repository, python=PYTHON))
-    monkeypatch.undo()
-    first = guard_mutation._tree_digest(repository)
     (repository / "tests/test_mod.py").unlink()
-    assert guard_mutation._tree_digest(repository) not in (first, None)
+    assert run_mutation(repository, python=PYTHON) == (
+        (BoundaryIssue("tests/test_mod.py", "worktree_differs_from_index"),),
+        {},
+    )
 
 
-def test_refusals_before_running(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_refusals_before_running(outside: Path) -> None:
     """Refuse an invalid root, an inside temporary base, an unreadable index and a failed export."""
     assert _codes(run_mutation(Path("bad\0root"), python=PYTHON)) == {"invalid_root"}
+    base = Path(tempfile.gettempdir()).resolve()
+    assert _codes(run_mutation(base, python=PYTHON)) == {"temporary_inside_checkout"}
     repository = make_repository(outside)
-    monkeypatch.setattr("tempfile.tempdir", str(repository / "inside"))
-    (repository / "inside").mkdir()
-    assert _codes(run_mutation(repository, python=PYTHON)) == {"temporary_inside_checkout"}
-    monkeypatch.setattr("tempfile.tempdir", str(outside.parent / "temporary"))
-    monkeypatch.setattr(
-        guard_mutation,
-        "tracked_files",
-        lambda root: InventoryIssue("git", "git_query_unavailable", 3),
+    (repository / ".gitattributes").write_text("*.toml filter=absent\n", encoding="utf-8")
+    _stage(repository)
+    with (repository / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write('[filter "absent"]\n\tclean = cat\n\tsmudge = false\n\trequired = true\n')
+    assert run_mutation(repository, python=PYTHON) == (
+        (BoundaryIssue("git", "export_failed"),),
+        {},
     )
+    shutil.rmtree(repository / ".git")
+    (repository / ".git").write_text("gitdir: /nonexistent\n", encoding="utf-8")
     assert _codes(run_mutation(repository, python=PYTHON)) == {"git_query_unavailable"}
-    monkeypatch.undo()
-    monkeypatch.setattr("tempfile.tempdir", str(outside.parent / "temporary"))
-    failed = BoundaryIssue("git", "export_failed")
-    monkeypatch.setattr(guard_mutation, "export_index", lambda root, target: failed)
-    assert run_mutation(repository, python=PYTHON) == ((failed,), {})
 
 
 def _report(arguments: list[str]) -> tuple[int, dict[str, Any]]:
@@ -418,26 +509,19 @@ def test_invalid_invocations(arguments: list[str], code: str) -> None:
     )
 
 
-def test_command_reports_and_process_arguments(
-    outside: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Report a refusal through the command, an unwritable output, and the process arguments."""
-
-    class Broken(io.StringIO):
-        def write(self, text: str) -> int:
-            raise OSError("closed")
-
-    assert main(["--unknown"], output=Broken()) == 4
-    monkeypatch.setattr(
-        guard_mutation,
-        "run_mutation",
-        lambda root: ((BoundaryIssue("m", "mutant_survived"),), {"mutants": 1}),
-    )
-    monkeypatch.setattr("sys.argv", ["guard_mutation.py", "--json"])
-    assert main() == 2
-    assert json.loads(capsys.readouterr().out)["reasons"] == [
-        {"path": "m", "code": "mutant_survived"}
-    ]
+def test_command_reports_a_survivor_and_a_closed_stream(outside: Path) -> None:
+    """Report a real survivor through the command, and a report that cannot be written."""
+    repository = make_repository(outside, WEAK)
+    (repository / ".venv").symlink_to(ROOT / ".venv")
+    stream = io.StringIO()
+    assert main(["--root", str(repository), "--json"], output=stream) == 2
+    document = json.loads(stream.getvalue())
+    assert document["status"] == "refused"
+    assert "mutant_survived" in {reason["code"] for reason in document["reasons"]}
+    closed = io.StringIO()
+    closed.close()
+    assert main(["--root", str(outside.parent)], output=closed) == 3
+    assert main(["--unknown"], output=closed) == 4
 
 
 def test_command_runs_as_a_real_process() -> None:
@@ -982,14 +1066,27 @@ def test_review_a_line_only_test_kills_nothing(outside: Path) -> None:
     assert _codes(run_mutation(normalized, python=PYTHON, workers=1)) == {"baseline_failed"}
 
 
-def test_review_inherited_options_and_skips_cannot_make_equivalents(
-    outside: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Ignore inherited pytest options; refuse a selection whose every test is skipped."""
-    monkeypatch.setenv("PYTEST_ADDOPTS", "--collect-only")
+def test_review_inherited_options_and_skips_cannot_make_equivalents(outside: Path) -> None:
+    """Ignore pytest options the caller's environment holds; refuse a wholly skipped selection."""
     strong = NOTED_TEST + "    assert check(True) == 'yes'\n"
-    issues, facts = _run_mutation(_noted(outside, strong), python=PYTHON, workers=1)
-    assert issues == () and set(facts["outcomes"]) == {"KILLED"}
+    repository = _noted(outside, strong)
+    (repository / ".venv").symlink_to(ROOT / ".venv")
+    result = subprocess.run(
+        [sys.executable, str(TOOL), "--root", str(repository), "--json"],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTEST_ADDOPTS": "--collect-only",
+            "PYTEST_PLUGINS": "absent_plugin",
+        },
+        capture_output=True,
+        text=True,
+        timeout=240,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert set(json.loads(result.stdout)["outcomes"]) == {"KILLED"}
     shutil.rmtree(outside)
     skipped = "import pytest\n\n\n@pytest.mark.skip(reason='missing dependency')\ndef test_guard() -> None:\n    pass\n"
     allow = [_entry(m.mutant_id, module=NOTED) for m in generate_mutants("src/pkg/mod.py", NOTED)]
@@ -1045,68 +1142,57 @@ def test_review_evidence_binds_each_verdict(outside: Path) -> None:
     assert isinstance(facts["plugins"], list)
 
 
-def test_stale_and_unisolated(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Refuse an allowlist entry whose digests moved; count a mutant that is not isolated as an error."""
+def test_a_stale_allowlist_entry_is_refused(outside: Path) -> None:
+    """Refuse an allowlist entry whose recorded mutant digest is not the mutant's."""
     entry = _entry("src/pkg/mod.py::check#0::remove", module=NOTED)
     entry["mutant_sha256"] = "0" * 64
     assert _codes(run_mutation(_noted(outside, equivalents=[entry]), python=PYTHON, workers=1)) == {
         "equivalent_stale"
     }
-    shutil.rmtree(outside)
-    repository = _noted(outside, NOTED_TEST + "    assert check(True) == 'yes'\n")
-    real = guard_mutation.generate_mutants
 
-    def unisolated(path: str, source: str) -> list[Mutant]:
-        return [dataclasses.replace(m, isolated=False) for m in real(path, source)]
 
-    monkeypatch.setattr(guard_mutation, "generate_mutants", unisolated)
+# Two real conditions whose operator cannot be replaced as exactly one token: a line continuation
+# inside ``not in``, and an ``or`` beside an ``and``, which as a second ``and`` would join it.
+CONTINUED = "def check(value):\n    if value not \\\n        in 'ab':\n        return 'other'\n    return 'known'\n"
+MIXED = "def check(a, b, c):\n    if a and b or c:\n        return 'yes'\n    return 'no'\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "operator"),
+    [(CONTINUED, "compare0.0:NotIn->In"), (MIXED, "boolop0:Or->And")],
+    ids=["continued_operator", "joined_operator"],
+)
+def test_a_mutant_that_cannot_be_isolated_is_marked(source: str, operator: str) -> None:
+    """Mark a mutant not isolated when no one-token replacement gives the intended tree."""
+    mutants = {m.operator: m for m in generate_mutants("m.py", source)}
+    assert not mutants[operator].isolated
+    assert mutants["remove"].isolated
+
+
+def test_a_mutant_that_is_not_isolated_is_an_error(outside: Path) -> None:
+    """Count a mutant that is not isolated as an error, and spend no test run on it."""
+    log = outside.parent / "runs.txt"
+    tests = (
+        "from pkg.mod import check\n\n\ndef test_check() -> None:\n"
+        f"    with open({str(log)!r}, 'a') as log:\n        log.write('run\\n')\n"
+        "    assert check('a') == 'known' and check('c') == 'other'\n"
+    )
+    guards = [{"function": "check", "kind": "return", "count": 1}]
+    repository = make_repository(outside, tests, module=CONTINUED, guards=guards)
     issues, facts = _run_mutation(repository, python=PYTHON, workers=1)
-    assert set(facts["outcomes"]) == {"ERROR"}
+    assert facts["outcomes"] == {"ERROR": 1, "KILLED": 1}
+    assert _codes((issues, facts)) == {"mutant_error"}
+    # One run of the unchanged module and one of the isolated mutant.
+    assert log.read_text(encoding="utf-8") == "run\n" * 2
 
 
-def test_splicing_refuses_what_it_cannot_isolate(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Mark a mutant not isolated when its operator token is ambiguous or the tree differs."""
-    with pytest.raises(guard_mutation._NotIsolated):
-        guard_mutation._one_token(b"a < < b", 1, 6, guard_mutation._OPERATOR_TOKEN[ast.Lt])
-    source = "def f(a, b):\n    if a < b:\n        return 1\n    return 0\n"
-
-    def unchanged(text: str, node: ast.If, operator: str) -> str:
-        return text
-
-    monkeypatch.setattr(guard_mutation, "_splice", unchanged)
-    assert {m.isolated for m in generate_mutants("m.py", source)} == {False}
-
-
-def _failing_on(failing: int) -> Any:
-    """Return a tracked-files query that fails on its ``failing``-th call."""
-    calls = iter(range(1, 10))
-
-    def tracked(root: Path) -> Any:
-        if next(calls) == failing:
-            return InventoryIssue("git", "git_query_unavailable", 3)
-        return tracked_files(root)
-
-    return tracked
-
-
-def test_inventory_needs_git(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Report an unavailable git query at the drift check and at module discovery."""
+@pytest.mark.parametrize("allowed", [4, 5], ids=["drift_check", "module_discovery"])
+def test_a_git_that_fails_during_the_run_is_unavailable(outside: Path, allowed: int) -> None:
+    """Report Git unavailable when its configuration breaks after the index was exported."""
     repository = make_repository(outside)
-    for failing_call in (2, 3):
-        monkeypatch.setattr(guard_mutation, "tracked_files", _failing_on(failing_call))
+    with GitGoesAway(repository, allowed) as git:
         assert _codes(run_mutation(repository, python=PYTHON)) == {"git_query_unavailable"}
-
-
-def test_a_splice_that_cannot_be_isolated_is_marked(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Mark a mutant not isolated, keeping the unmutated source, when its operator cannot be replaced."""
-
-    def refuse(text: str, node: ast.If, operator: str) -> str:
-        raise guard_mutation._NotIsolated("ambiguous")
-
-    monkeypatch.setattr(guard_mutation, "_splice", refuse)
-    source = "def f(a, b):\n    if a < b:\n        return 1\n    return 0\n"
-    mutants = generate_mutants("m.py", source)
-    assert {m.isolated for m in mutants} == {False} and {m.source for m in mutants} == {source}
+    assert len(git.processes) == allowed + 1
 
 
 # Real-runner cases of the second independent review.
@@ -1171,24 +1257,23 @@ def test_review2_a_filtered_selection_has_no_baseline(outside: Path) -> None:
     assert _codes(run_mutation(repository, python=PYTHON, workers=1)) == {"baseline_failed"}
 
 
-def test_review2_an_index_change_during_the_run_is_refused(
-    outside: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_review2_an_index_change_during_the_run_is_refused(outside: Path) -> None:
     """Refuse the result when the index changed during the run, even with the checkout restored."""
-    repository = _noted(outside, NOTED_TEST + "    assert check(True) == 'yes'\n")
-    real = guard_mutation._execute
-
-    def change_index(*arguments: Any, **keywords: Any) -> Any:
-        result = real(*arguments, **keywords)
-        module = repository / "src/pkg/mod.py"
-        module.write_text(NOTED + "# new index\n", encoding="utf-8")
-        _stage(repository)
-        module.write_text(NOTED, encoding="utf-8")
-        return result
-
-    monkeypatch.setattr(guard_mutation, "_execute", change_index)
-    codes = _codes(run_mutation(repository, python=PYTHON, workers=1))
-    assert codes & {"working_tree_changed", "worktree_differs_from_index"}
+    module = outside / "src/pkg/mod.py"
+    change = (
+        NOTED_TEST
+        + "    assert check(True) == 'yes'\n"
+        + (
+            "\n\ndef test_change() -> None:\n    import subprocess\n    from pathlib import Path\n\n"
+            f"    module = Path({str(module)!r})\n    text = module.read_text()\n"
+            "    module.write_text(text + '# new index\\n')\n"
+            f"    subprocess.run(['/usr/bin/git', 'add', '-A'], cwd={str(outside)!r}, check=True)\n"
+            "    module.write_text(text)\n"
+        )
+    )
+    codes = _codes(run_mutation(_noted(outside, change), python=PYTHON, workers=1))
+    assert module.read_text(encoding="utf-8") == NOTED
+    assert "working_tree_changed" in codes
 
 
 def test_review2_evidence_manifest(outside: Path) -> None:
@@ -1204,16 +1289,19 @@ def test_review2_evidence_manifest(outside: Path) -> None:
     assert len(selection["environment_sha256"]) == 64
 
 
-def test_git_identity_unavailable(outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Report an unavailable Git when the revision or index tree cannot be read."""
+def test_git_identity_unavailable(outside: Path) -> None:
+    """Report an unavailable Git when the index tree cannot be read or the checkout moves away."""
     repository = _noted(outside)
-
-    def unavailable(*arguments: Any, **keywords: Any) -> Any:
-        raise ChildUnavailableError("git")
-
-    monkeypatch.setattr(guard_mutation, "run_child", unavailable)
-    assert guard_mutation._git(repository, "write-tree") is None
-    assert _codes(run_mutation(repository, python=PYTHON, workers=1)) == {"git_query_unavailable"}
+    with GitGoesAway(repository, 1) as git:
+        assert _codes(run_mutation(repository, python=PYTHON)) == {"git_query_unavailable"}
+    assert len(git.processes) == 2
+    shutil.rmtree(repository)
+    git.pipe.unlink()
+    repository = _noted(outside)
+    away = outside.parent / "moved"
+    with GitGoesAway(repository, 0, lambda: repository.rename(away), broken=False) as git:
+        assert _codes(run_mutation(repository, python=PYTHON)) == {"git_query_unavailable"}
+    assert len(git.processes) == 1
 
 
 # Paired regressions of the third independent review.
@@ -1464,3 +1552,18 @@ def test_a_condition_over_several_lines_is_removed_in_place() -> None:
     assert removed.isolated
     assert removed.source.count("\n") == source.count("\n")
     assert "    if (False\n\n):\n" in removed.source
+
+
+def test_every_certificate_an_accepted_equivalent_cites_exists() -> None:
+    """Find each test that a reviewed equivalent of this repository names, in the file it names."""
+    document = json.loads((ROOT / guard_mutation.EQUIVALENTS).read_text(encoding="utf-8"))
+    cited = [
+        certificate
+        for entry in document["equivalents"]
+        for certificate in re.findall(r"(tests/\w+\.py)::(\w+)", entry["justification"])
+    ]
+    assert [
+        f"{file}::{name}"
+        for file, name in cited
+        if f"def {name}(" not in (ROOT / file).read_text(encoding="utf-8")
+    ] == []
