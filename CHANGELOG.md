@@ -39,6 +39,9 @@ SCPN-QC-SIM — repository foundation
 
 ### Changed
 
+- The source-provenance check accepts headers and sidecar records that end in any year from 2026 to the current UTC
+  year, the same year in both copyright lines. Before, it accepted only 2026 and would have refused every file written
+  in 2027.
 - Guard mutation removes a guard condition that spans several lines inside parentheses, so the mutant
   stays valid code and keeps every line in place. The validation documentation now states that skips
   and expected failures beside a passing call are part of the reference, and that the module digest is

@@ -12,15 +12,22 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from check_repository_metadata import SCOPE
-from check_source_provenance import main, validate_source_provenance
+from check_source_provenance import (
+    SELECTED_ORIGINALS,
+    SourceIssue,
+    main,
+    validate_source_provenance,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "tools/check_source_provenance.py"
@@ -322,7 +329,11 @@ def test_json_copyright_records_are_exact_and_unambiguous(candidate: Path, chang
     """Require both canonical records once and refuse duplicate or malformed publisher records."""
     path = candidate / ".zenodo.json.license"
     text = path.read_text()
-    record = f"{COPYRIGHT_TAG}: 1996-2026 Miroslav Šotek <protoscience@anulum.li> (concepts)\n"
+    record = next(
+        line
+        for line in text.splitlines(keepends=True)
+        if line.startswith(COPYRIGHT_TAG) and line.endswith("(concepts)\n")
+    )
     if change == "missing":
         text = text.replace(record, "")
     elif change == "duplicate":
@@ -335,6 +346,71 @@ def test_json_copyright_records_are_exact_and_unambiguous(candidate: Path, chang
     assert {"path": ".zenodo.json.license", "code": "copyright_records_invalid"} in _api(
         candidate, 2
     )
+
+
+LAST_SECOND_OF_2026 = datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC)
+FIRST_SECOND_OF_2027 = datetime(2027, 1, 1, tzinfo=UTC)
+
+
+def _end_year(path: Path, concepts: int, code: int) -> None:
+    """Write the two end years into the header and the records of a copied source."""
+    try:
+        lines = path.read_text().splitlines(keepends=True)
+    except UnicodeDecodeError:
+        return
+    head = re.sub(r"(1996[–-])\d{4}", rf"\g<1>{concepts}", "".join(lines[:9]))
+    head = re.sub(r"(2020[–-])\d{4}", rf"\g<1>{code}", head)
+    path.write_text(head + "".join(lines[9:]))
+
+
+@pytest.fixture
+def sources_of_2026(candidate: Path) -> Path:
+    """Give every copied header the end year 2026, whatever year the repository has reached."""
+    for path in candidate.rglob("*"):
+        name = path.relative_to(candidate).as_posix()
+        if path.is_file() and name not in SELECTED_ORIGINALS:
+            _end_year(path, 2026, 2026)
+    assert validate_source_provenance(candidate, now=LAST_SECOND_OF_2026).reasons == ()
+    return candidate
+
+
+@pytest.mark.parametrize("name", ["README.md", "pyproject.toml", ".zenodo.json.license"])
+def test_changed_source_carries_the_new_year_from_its_first_second(
+    sources_of_2026: Path, name: str
+) -> None:
+    """Accept 2027 from the first UTC second of 2027 while unchanged sources keep 2026."""
+    _end_year(sources_of_2026 / name, 2027, 2027)
+    early = validate_source_provenance(sources_of_2026, now=LAST_SECOND_OF_2026).reasons
+    assert SourceIssue(name, "native_header_invalid") in early
+    assert {reason.path for reason in early} == {name}
+    assert validate_source_provenance(sources_of_2026, now=FIRST_SECOND_OF_2027).reasons == ()
+
+
+def test_new_year_begins_in_utc_and_not_in_a_local_zone(sources_of_2026: Path) -> None:
+    """Refuse 2027 half an hour after midnight in a zone where UTC still has 2026."""
+    _end_year(sources_of_2026 / "README.md", 2027, 2027)
+    local = datetime(2027, 1, 1, 0, 30, tzinfo=timezone(timedelta(hours=1)))
+    assert validate_source_provenance(sources_of_2026, now=local).exit_code == 2
+
+
+@pytest.mark.parametrize(("concepts", "code"), [(2027, 2026), (2026, 2027), (2025, 2025)])
+def test_header_years_agree_and_do_not_precede_the_first_one(
+    sources_of_2026: Path, concepts: int, code: int
+) -> None:
+    """Refuse two different end years and a year before the first accepted one."""
+    _end_year(sources_of_2026 / "README.md", concepts, code)
+    report = validate_source_provenance(sources_of_2026, now=FIRST_SECOND_OF_2027)
+    assert [(x.path, x.code) for x in report.reasons] == [("README.md", "native_header_invalid")]
+
+
+def test_sidecar_records_carry_the_year_of_their_header(sources_of_2026: Path) -> None:
+    """Refuse records that keep 2026 below a header of 2027."""
+    path = sources_of_2026 / ".zenodo.json.license"
+    path.write_text(re.sub(r"((?:1996|2020)–)\d{4}", r"\g<1>2027", path.read_text()))
+    report = validate_source_provenance(sources_of_2026, now=FIRST_SECOND_OF_2027)
+    assert [(x.path, x.code) for x in report.reasons] == [
+        (".zenodo.json.license", "copyright_records_invalid")
+    ]
 
 
 def test_distinct_publisher_record_is_preserved_and_orphan_sidecar_refuses(candidate: Path) -> None:
