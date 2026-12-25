@@ -20,8 +20,8 @@
     },
     {
       "repo": "step-security/harden-runner",
-      "selected_tag": "v2.24.0",
-      "commit": "a0aec960f8e7f7f2a0335a089fb53d28a4bedeab",
+      "selected_tag": "v2.24.1",
+      "commit": "2729a7c62761011636927c1fdd6ae297c79cf96c",
       "action_path": "action.yml",
       "action_sha256": "cb34e89731ca610095cc85754e61531a7117e1c6cb783291bcec0c8848e6ac61",
       "licence": {
@@ -30,7 +30,7 @@
         "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
         "bytes": 11357
       },
-      "source_url": "https://github.com/step-security/harden-runner/tree/a0aec960f8e7f7f2a0335a089fb53d28a4bedeab",
+      "source_url": "https://github.com/step-security/harden-runner/tree/2729a7c62761011636927c1fdd6ae297c79cf96c",
       "action_bytes": 4051
     },
     {
@@ -65,9 +65,9 @@
     },
     {
       "repo": "github/codeql-action",
-      "selected_tag": "v4.39.6",
-      "annotated_tag": "ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e",
-      "commit": "819595899d1cfe1cc8699600736abce75d59edb3",
+      "selected_tag": "v4.39.7",
+      "annotated_tag": "faf3e3d1797bc5b1e86869552ce4a683cbc8d678",
+      "commit": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
       "action_path": "init/action.yml",
       "action_sha256": "1736c835aa095a368d943eeb451dfa01e841ef411490171668b13de57bfb6820",
       "licence": {
@@ -76,7 +76,7 @@
         "sha256": "3243761cbac07e6d169a5a2f4e7c25cc544da85248e735df74c3672e055cc87b",
         "bytes": 1063
       },
-      "source_url": "https://github.com/github/codeql-action/tree/819595899d1cfe1cc8699600736abce75d59edb3",
+      "source_url": "https://github.com/github/codeql-action/tree/536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
       "action_bytes": 8911
     },
     {
@@ -182,30 +182,30 @@
     }
   ],
   "codeql_bundle": {
-    "version": "2.27.6",
+    "version": "2.27.7",
     "archive": "codeql-bundle-linux64.tar.gz",
-    "bytes": 696152722,
-    "github_release_digest": "sha256:89824352b54c92eaff54dfcd27cfada6cb579a4c09d6668eba01a32d5a63745d",
+    "bytes": 696161987,
+    "github_release_digest": "sha256:3305b7323394d5a0e31b1804bdb6869ecb79417d14b8a7d1ae66e5fdc347ff60",
     "archive_downloaded_or_executed": false
   },
   "uv_archive": {
-    "version": "0.13.14",
-    "bytes": 17687260,
-    "github_release_digest": "sha256:7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595"
+    "version": "0.14.0",
+    "bytes": 17300110,
+    "github_release_digest": "sha256:5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
   },
   "python_manifest": {
-    "source": "https://github.com/astral-sh/uv/blob/4cfccfead462cb297673f397d565449fd187d2e2/crates/uv-python-managed/download-metadata.json",
-    "bytes": 3841164,
-    "sha256": "ceb01bdf95116b8d160e49e7ca9b59b15c3d814c0f4366a1d0896a3d9f6f0418",
-    "selected_python": "3.13.16",
-    "selected_linux_x86_64_sha256": "d0080766b6b74aeb81e1949ef0d9a20e6c17f7b160fb295a69b936ccb17660be"
+    "source": "https://github.com/astral-sh/uv/blob/5fa93ac02c84eea0a6dd6eb672562b94d79a75a6/crates/uv-python-managed/download-metadata.json",
+    "bytes": 3978648,
+    "sha256": "1938af2abff3209664973c568757ac5c8be0d20edac54acbd8438cb19a52fd85",
+    "selected_python": "3.13.18",
+    "selected_linux_x86_64_sha256": "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7"
   },
   "residuals": [
     "Hosted ubuntu-24.04 image and runner service are maintained externally; no hosted run is qualified.",
     "Official setup-uv action uses service/cache resolution; exact release checksum and package locks remain mandatory.",
     "CodeQL service settings and real hosted executions remain unqualified.",
     "The Scorecard publication job pins ossf/scorecard-action by commit; that action runs its image by the tag v2.6.0, so the image digest observed at selection is recorded but not enforced by the runner. The Scorecard service's acceptance of a published result is not qualified.",
-    "Local CPython 3.13.16 uses the separately recorded original source observation. Updated uv selects a newer standalone build of that same version for a fresh bootstrap; neither runtime byte equivalence nor hosted execution is qualified.",
+    "Local CPython 3.13.18 uses the separately recorded original source observation. Updated uv selects a newer standalone build of that same version for a fresh bootstrap; neither runtime byte equivalence nor hosted execution is qualified.",
     "The artifact and cache services that carry the shard plan, the check report, the shard reports and the timing record are maintained externally. The combine job verifies the evidence it receives; a timing-cache miss changes only the shard plan, never which tests run.",
     "The publishing job pins pypa/gh-action-pypi-publish by commit. That composite action generates a Docker container action at run time: in a consuming repository it runs the image ghcr.io/pypa/gh-action-pypi-publish by tag, and only in the action's own repository does it build from the Dockerfile, so the commit pin does not bind the image digest that publishes. Using it is an explicit owner acceptance of this residual. Protected tag rules, the pypi environment's approval controls and the exact trusted publisher binding are repository and PyPI settings, verified before the first release; PyPI's acceptance of the trusted publisher and of the attestations is not qualified until then."
   ],
@@ -213,10 +213,10 @@
   "complete_pipeline_wiring_qualified": false,
   "hosted_run_qualified": false,
   "local_python_source_observation": {
-    "source": "https://github.com/astral-sh/uv/blob/0.12.22/crates/uv-python/download-metadata.json",
-    "bytes": 3333232,
-    "sha256": "264e857a56e5f057f313c5ca49714706ab06142941ffd90cca1062c678d3288a",
-    "selected_python": "3.13.16",
-    "selected_linux_x86_64_sha256": "ffcb50e716789d1a6e1db5e745d4d194ac8ed9b015ccf5eabcaccb179a25e4a8"
+    "source": "https://github.com/astral-sh/uv/blob/329bf9448afd9f9088d14a4d57fbc61eb454f117/crates/uv-python-managed/download-metadata.json",
+    "bytes": 3795096,
+    "sha256": "81372e1cbff3dd87a786674ef00e01b3743638e3d8e58117d73e32a8e11eae05",
+    "selected_python": "3.13.18",
+    "selected_linux_x86_64_sha256": "df15fe60d3ff55bf9dcf25824b5572756bb8816ff93865a273d3301d7066a8b7"
   }
 }

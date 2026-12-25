@@ -35,7 +35,7 @@ jobs:
       CI_SOURCE_SCOPE: maintained-python-and-repository
     steps:
     - name: Harden the runner and record its egress
-      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
       with:
         egress-policy: audit
     - name: Read the exact source
@@ -48,9 +48,9 @@ jobs:
     - name: Select the verified uv release
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       with:
-        version: 0.13.14
-        checksum: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
-        python-version: 3.13.16
+        version: 0.14.0
+        checksum: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+        python-version: 3.13.18
         python-arch: x86_64
         enable-cache: true
         save-cache: false
@@ -62,18 +62,18 @@ jobs:
         download-from-astral-mirror: false
     - name: Create the actual tooling environment
       run: |-
-        uv venv --python 3.13.16 .venv
+        uv venv --python 3.13.18 .venv
         uv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt
     - name: Verify the original CodeQL bundle
       run: |-
         mkdir -p .tool-cache/codeql
-        curl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --output .tool-cache/codeql/bundle.tar.gz https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-linux64.tar.gz
+        curl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --output .tool-cache/codeql/bundle.tar.gz https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux64.tar.gz
         sha256sum --check --strict <<'CHECKSUM'
-        89824352b54c92eaff54dfcd27cfada6cb579a4c09d6668eba01a32d5a63745d  .tool-cache/codeql/bundle.tar.gz
+        3305b7323394d5a0e31b1804bdb6869ecb79417d14b8a7d1ae66e5fdc347ff60  .tool-cache/codeql/bundle.tar.gz
         CHECKSUM
         test "$(wc -c < .tool-cache/codeql/bundle.tar.gz)" -eq 696152722
     - name: Initialise the actual Python analysis
-      uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
+      uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
       with:
         languages: python
         build-mode: none
@@ -86,7 +86,7 @@ jobs:
         ram: 4096
         threads: 2
     - name: Analyse without publishing results
-      uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
+      uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
       with:
         upload: never
         upload-database: false

@@ -91,9 +91,9 @@ def test_job_object_and_trusted_workflow_location_are_required() -> None:
 def test_one_selected_matrix_preserves_evidence_and_cannot_add_environments() -> None:
     """Admit only the selected baseline row with fail-fast disabled."""
     job = _job("docs.yml")
-    job["strategy"] = {"fail-fast": False, "matrix": {"python-version": ["3.13.16"]}}
+    job["strategy"] = {"fail-fast": False, "matrix": {"python-version": ["3.13.18"]}}
     assert check_job_policy(".github/workflows/docs.yml", job) == []
-    job["strategy"] = {"fail-fast": False, "matrix": {"python-version": ["3.13.16", "3.14"]}}
+    job["strategy"] = {"fail-fast": False, "matrix": {"python-version": ["3.13.18", "3.14"]}}
     assert "matrix_not_selected" in {
         x.code for x in check_job_policy(".github/workflows/docs.yml", job)
     }
@@ -132,7 +132,7 @@ def test_actual_step_admission_refuses_conditional_ambiguous_and_unselected_oper
     [
         ("version", "latest"),
         ("checksum", "0" * 64),
-        ("python-version", "3.12.14"),
+        ("python-version", "3.12.16"),
         ("python-arch", "aarch64"),
         ("cache-local-path", "/tmp/cache"),
         ("save-cache", True),
@@ -280,7 +280,7 @@ def test_publication_job_cannot_gain_or_lose_a_step() -> None:
     steps.append(
         {
             "name": "Upload",
-            "uses": "github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3",
+            "uses": "github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
             "with": {"sarif_file": "scorecard-results.json"},
         }
     )

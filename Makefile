@@ -35,7 +35,7 @@ source-provenance: .venv/bin/python
 native-tools-check: .venv/bin/python
 	.venv/bin/python tools/bootstrap_native_tools.py --root . --json
 
-native-tools: .venv/bin/python .tool-cache/native-downloads/actionlint_1.7.12_linux_amd64.tar.gz .tool-cache/native-downloads/gitleaks_8.30.1_linux_x64.tar.gz .tool-cache/native-downloads/lychee-x86_64-unknown-linux-gnu.tar.gz .tool-cache/native-downloads/lychee_0.24.2_LICENSE-MIT .tool-cache/native-downloads/osv-scanner_2.7.1_linux_amd64 .tool-cache/native-downloads/osv-scanner_2.7.1_LICENSE .tool-cache/native-downloads/vale_3.30.0_Linux_64-bit.tar.gz .tool-cache/native-downloads/axe-core-4.14.1.tgz
+native-tools: .venv/bin/python .tool-cache/native-downloads/actionlint_1.7.12_linux_amd64.tar.gz .tool-cache/native-downloads/gitleaks_8.30.1_linux_x64.tar.gz .tool-cache/native-downloads/lychee-x86_64-unknown-linux-gnu.tar.gz .tool-cache/native-downloads/lychee_0.24.2_LICENSE-MIT .tool-cache/native-downloads/osv-scanner_2.8.1_linux_amd64 .tool-cache/native-downloads/osv-scanner_2.8.1_LICENSE .tool-cache/native-downloads/vale_3.33.1_Linux_64-bit.tar.gz .tool-cache/native-downloads/axe-core-4.14.1.tgz
 	.venv/bin/python tools/bootstrap_native_tools.py --root . --install --json
 
 .tool-cache/native-downloads/actionlint_1.7.12_linux_amd64.tar.gz:
@@ -62,22 +62,22 @@ native-tools: .venv/bin/python .tool-cache/native-downloads/actionlint_1.7.12_li
 	printf '%s  %s\n' '7175e5dd1db3111bbab4e5bafcab2544780452bb6ca8f347b0187446498630d1' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
 	mv $@.part $@
 
-.tool-cache/native-downloads/osv-scanner_2.7.1_linux_amd64:
+.tool-cache/native-downloads/osv-scanner_2.8.1_linux_amd64:
 	mkdir -p .tool-cache/native-downloads
-	curl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --max-filesize 58187936 --output $@.part https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 || { rm -f -- $@.part; exit 1; }
-	printf '%s  %s\n' 'fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
+	curl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --max-filesize 62931104 --output $@.part https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64 || { rm -f -- $@.part; exit 1; }
+	printf '%s  %s\n' '57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
 	mv $@.part $@
 
-.tool-cache/native-downloads/osv-scanner_2.7.1_LICENSE:
+.tool-cache/native-downloads/osv-scanner_2.8.1_LICENSE:
 	mkdir -p .tool-cache/native-downloads
-	curl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --max-filesize 11358 --output $@.part https://raw.githubusercontent.com/google/osv-scanner/02f96a40691c2d155fdda799af436e111231e365/LICENSE || { rm -f -- $@.part; exit 1; }
+	curl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --max-filesize 11358 --output $@.part https://raw.githubusercontent.com/google/osv-scanner/1ee9155198d8701459969e99cf07c9520a7f2111/LICENSE || { rm -f -- $@.part; exit 1; }
 	printf '%s  %s\n' 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
 	mv $@.part $@
 
-.tool-cache/native-downloads/vale_3.30.0_Linux_64-bit.tar.gz:
+.tool-cache/native-downloads/vale_3.33.1_Linux_64-bit.tar.gz:
 	mkdir -p .tool-cache/native-downloads
-	curl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --max-filesize 12926957 --output $@.part https://github.com/errata-ai/vale/releases/download/v3.30.0/vale_3.30.0_Linux_64-bit.tar.gz || { rm -f -- $@.part; exit 1; }
-	printf '%s  %s\n' '7405d6da97dc2484650a96fefad003f844ff968def2d7a816e6953f001ab4819' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
+	curl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --max-filesize 13979977 --output $@.part https://github.com/errata-ai/vale/releases/download/v3.33.1/vale_3.33.1_Linux_64-bit.tar.gz || { rm -f -- $@.part; exit 1; }
+	printf '%s  %s\n' '72ea3b5b3fd73a06c036e30327feba0d0f90b76bb0921164be389f3feeea6bf1' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
 	mv $@.part $@
 
 .tool-cache/native-downloads/axe-core-4.14.1.tgz:

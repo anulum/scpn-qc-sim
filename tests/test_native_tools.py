@@ -28,9 +28,9 @@ ARCHIVES = (
     "gitleaks_8.30.1_linux_x64.tar.gz",
     "lychee-x86_64-unknown-linux-gnu.tar.gz",
     "lychee_0.24.2_LICENSE-MIT",
-    "osv-scanner_2.7.1_linux_amd64",
-    "osv-scanner_2.7.1_LICENSE",
-    "vale_3.30.0_Linux_64-bit.tar.gz",
+    "osv-scanner_2.8.1_linux_amd64",
+    "osv-scanner_2.8.1_LICENSE",
+    "vale_3.33.1_Linux_64-bit.tar.gz",
     "axe-core-4.14.1.tgz",
 )
 BINARY = ".tool-cache/native/bin/actionlint"
@@ -107,14 +107,14 @@ def test_real_installation_matches_official_bytes_and_runs_native_versions(insta
             "lychee 0.24.2",
         ),
         "osv-scanner": (
-            "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8",
+            "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f",
             "--version",
-            "osv-scanner version: 2.7.1",
+            "osv-scanner version: 2.8.1",
         ),
         "vale": (
-            "822f87851b183dbc2734cae16ad12df02a4277cf67d1175b7b198d2960531629",
+            "5d0bdcb875d7e50d332ac533ee0140c1a7a498a6673646196951f9c343f7746b",
             "--version",
-            "vale version 3.30.0",
+            "vale version 3.33.1",
         ),
     }
     for name, (digest, argument, version) in expected.items():
@@ -228,7 +228,7 @@ def test_existing_native_members_are_never_silently_replaced(
     assert path.lstat().st_mtime_ns == before
 
 
-@pytest.mark.parametrize("download", ["lychee_0.24.2_LICENSE-MIT", "osv-scanner_2.7.1_LICENSE"])
+@pytest.mark.parametrize("download", ["lychee_0.24.2_LICENSE-MIT", "osv-scanner_2.8.1_LICENSE"])
 @pytest.mark.parametrize("mutation", ["missing", "same_size"])
 def test_separately_downloaded_licence_is_admitted_before_installation(
     candidate: Path, download: str, mutation: str
@@ -251,7 +251,7 @@ def test_separately_downloaded_licence_is_admitted_before_installation(
 
 def test_executable_download_is_installed_byte_for_byte(installed: Path) -> None:
     """Install a download that is itself the executable without reading it as an archive."""
-    download = installed / ".tool-cache/native-downloads/osv-scanner_2.7.1_linux_amd64"
+    download = installed / ".tool-cache/native-downloads/osv-scanner_2.8.1_linux_amd64"
     binary = installed / ".tool-cache/native/bin/osv-scanner"
     assert binary.read_bytes() == download.read_bytes()
 

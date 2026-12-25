@@ -34,7 +34,7 @@ jobs:
       CI_SOURCE_SCOPE: maintained-python-and-repository
     steps:
     - name: Harden the runner and record its egress
-      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
       with:
         egress-policy: audit
     - name: Read the exact source
@@ -47,15 +47,15 @@ jobs:
     - name: Select the verified uv release without any cache
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       with:
-        version: 0.13.14
-        checksum: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
-        python-version: 3.13.16
+        version: 0.14.0
+        checksum: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+        python-version: 3.13.18
         python-arch: x86_64
         enable-cache: false
         download-from-astral-mirror: false
     - name: Create the actual tooling environment
       run: |-
-        uv venv --python 3.13.16 .venv
+        uv venv --python 3.13.18 .venv
         uv pip sync --require-hashes --build-constraints requirements-dev.txt --python .venv/bin/python requirements-dev.txt
     - name: Require the tag to name the version of a commit on main
       run: make release-check
@@ -84,7 +84,7 @@ jobs:
       id-token: write
     steps:
     - name: Harden the runner and record its egress
-      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
       with:
         egress-policy: audit
     - name: Require one upload ID

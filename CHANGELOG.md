@@ -39,6 +39,12 @@ SCPN-QC-SIM — repository foundation
 
 ### Changed
 
+- The development tools, the workflow actions and the native tools move to their newest compatible releases, among them
+  uv 0.14.0, ruff 0.17.8, mypy 2.5.0, Vale 3.33.1, OSV-Scanner 2.8.1 and CodeQL 2.27.7. The development environment
+  uses CPython 3.13.18; the supported range is unchanged. The shared foundation tools are release 0.2.3. Vale 3.33.1
+  also reports matches that releases since 3.30.0 could miss.
+- Dependabot opens no version pull requests here, because a single update cannot renew the receipts that bind the locks.
+  Its alerts stay enabled.
 - The source-provenance check accepts headers and sidecar records that end in any year from 2026 to the current UTC
   year, the same year in both copyright lines. Before, it accepted only 2026 and would have refused every file written
   in 2027.

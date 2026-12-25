@@ -11,9 +11,19 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    # An update of one package cannot renew the receipts that bind the locks, so its checks always fail. Alerts stay
+    # enabled; versions move together in a reviewed maintenance batch.
+    open-pull-requests-limit: 0
+    rebase-strategy: disabled
+    ignore:
+      - dependency-name: "*"
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    # An update of one package cannot renew the receipts that bind the locks, so its checks always fail. Alerts stay
+    # enabled; versions move together in a reviewed maintenance batch.
+    open-pull-requests-limit: 0
+    rebase-strategy: disabled
+    ignore:
+      - dependency-name: "*"
