@@ -268,6 +268,30 @@ def test_invalid_root_name_is_reported_by_api_and_cli(value: str) -> None:
     assert json.loads(output.getvalue())["status"] == "invalid"
 
 
+def test_codeql_download_states_every_fact_of_its_receipt() -> None:
+    """Bind the CodeQL download to the version, the digest and the byte count of its receipt."""
+    receipt = json.loads((ROOT / "workflow-provenance.json").read_text(encoding="utf-8"))
+    bundle = receipt["codeql_bundle"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/codeql.yml").read_text(encoding="utf-8"))
+    commands = [step.get("run", "") for job in workflow["jobs"].values() for step in job["steps"]]
+    (download,) = [command for command in commands if "codeql-bundle" in command]
+    digest = bundle["github_release_digest"].removeprefix("sha256:")
+    assert f"/codeql-bundle-v{bundle['version']}/{bundle['archive']}\n" in download
+    assert f"\n{digest}  .tool-cache/codeql/bundle.tar.gz\n" in download
+    assert download.rstrip().endswith(f" -eq {bundle['bytes']}")
+
+
+def test_every_pinned_download_repeats_after_a_passing_fault() -> None:
+    """Require the bounded repetition, and the refusal of an error page, in each download."""
+    sources = [ROOT / "Makefile", *sorted((ROOT / ".github/workflows").glob("*.yml"))]
+    lines = [line for source in sources for line in source.read_text(encoding="utf-8").splitlines()]
+    downloads = [line for line in lines if "curl " in line]
+    assert len(downloads) == 9
+    for download in downloads:
+        assert " --fail " in download
+        assert " --retry 4 --retry-all-errors --retry-max-time 120 --max-time " in download
+
+
 def test_selected_workflow_receipt_states_the_repository_lifecycle() -> None:
     """Bind the selected workflow receipt to the descriptor's repository and lifecycle."""
     receipt = json.loads((ROOT / "workflow-provenance.json").read_text(encoding="utf-8"))

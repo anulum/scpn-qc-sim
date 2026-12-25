@@ -67,11 +67,11 @@ jobs:
     - name: Verify the original CodeQL bundle
       run: |-
         mkdir -p .tool-cache/codeql
-        curl --fail --location --proto '=https' --tlsv1.2 --max-time 300 --output .tool-cache/codeql/bundle.tar.gz https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux64.tar.gz
+        curl --fail --location --proto '=https' --tlsv1.2 --retry 4 --retry-all-errors --retry-max-time 120 --max-time 300 --output .tool-cache/codeql/bundle.tar.gz https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux64.tar.gz
         sha256sum --check --strict <<'CHECKSUM'
         3305b7323394d5a0e31b1804bdb6869ecb79417d14b8a7d1ae66e5fdc347ff60  .tool-cache/codeql/bundle.tar.gz
         CHECKSUM
-        test "$(wc -c < .tool-cache/codeql/bundle.tar.gz)" -eq 696152722
+        test "$(wc -c < .tool-cache/codeql/bundle.tar.gz)" -eq 696161987
     - name: Initialise the actual Python analysis
       uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
       with:
