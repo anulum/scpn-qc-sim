@@ -354,10 +354,7 @@ FIRST_SECOND_OF_2027 = datetime(2027, 1, 1, tzinfo=UTC)
 
 def _end_year(path: Path, concepts: int, code: int) -> None:
     """Write the two end years into the header and the records of a copied source."""
-    try:
-        lines = path.read_text().splitlines(keepends=True)
-    except UnicodeDecodeError:
-        return
+    lines = path.read_text().splitlines(keepends=True)
     head = re.sub(r"(1996[–-])\d{4}", rf"\g<1>{concepts}", "".join(lines[:9]))
     head = re.sub(r"(2020[–-])\d{4}", rf"\g<1>{code}", head)
     path.write_text(head + "".join(lines[9:]))
