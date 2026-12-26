@@ -138,6 +138,8 @@ PUBLIC_PATHS = REQUIRED_PATHS | frozenset(
     (
         "LICENSES/AGPL-3.0-or-later.txt",
         "LICENSES/LicenseRef-Owner-Supplied-Emblem.txt",
+        "tools/native-licences/lychee/LICENSE-MIT",
+        "tools/native-licences/osv-scanner/LICENSE",
         "native-tool-provenance.json",
         "native-tool-provenance.json.license",
         "requirements-rejection.in",

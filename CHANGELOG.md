@@ -41,12 +41,14 @@ SCPN-QC-SIM — repository foundation
 
 - The development tools, the workflow actions and the native tools move to their newest compatible releases, among them
   uv 0.14.0, ruff 0.17.8, mypy 2.5.0, Vale 3.33.1, OSV-Scanner 2.8.1 and CodeQL 2.27.7. The development environment
-  uses CPython 3.13.18; the supported range is unchanged. The shared foundation tools are release 0.2.3. Vale 3.33.1
+  uses CPython 3.13.18; the supported range is unchanged. The shared foundation tools are release 0.2.5. Vale 3.33.1
   also reports matches that releases since 3.30.0 could miss.
 - The CodeQL workflow compares the bundle it downloads with the byte count in the receipt. The count of the former bundle
   had stayed in the workflow, so the analysis refused the right archive. A test now binds the download to the version,
-  the digest and the byte count of the receipt. The shared foundation tools are release 0.2.4.
-- Every pinned download is repeated up to four times within two minutes after a server fault or a broken connection.
+  the digest and the byte count of the receipt.
+- The licence texts of lychee and OSV-Scanner, which their releases leave out, lie in `tools/native-licences` and are no
+  longer downloaded, so a fault of the host that served them cannot end a run. Digest and size are checked as before.
+- Every pinned download is repeated up to eight times over about four minutes after a server fault or a broken connection.
   Digest and size are checked as before.
 - Dependabot opens no version pull requests here, because a single update cannot renew the receipts that bind the locks.
   Its alerts stay enabled.

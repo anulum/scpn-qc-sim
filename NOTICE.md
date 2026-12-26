@@ -12,7 +12,7 @@ SCPN-QC-SIM — repository foundation
 
 SCPN QC Sim is maintained by ANULUM. Concepts © 1996–2026 Miroslav Šotek; code © 2020–2026 Miroslav Šotek. ORCID: 0009-0009-3560-0851.
 
-Source is licensed under [AGPL-3.0-or-later](LICENSE). Commercial licensing is available through protoscience@anulum.li. Standard licence texts retain their original authorship.
+Source is licensed under [AGPL-3.0-or-later](LICENSE). Commercial licensing is available through protoscience@anulum.li. Standard licence texts retain their original authorship. Those in `tools/native-licences` are unchanged copies from two development tools: the MIT licence of lychee, © 2022 The lychee maintainers, and the Apache-2.0 licence of OSV-Scanner.
 
 The ANULUM and Fortis Studio branding assets retain their original attribution. External frameworks, tools, standards and future development distributions retain their own licences. A source licence does not grant rights to research data, signatures, credentials or trademarks beyond their stated terms.
 

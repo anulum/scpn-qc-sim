@@ -286,10 +286,10 @@ def test_every_pinned_download_repeats_after_a_passing_fault() -> None:
     sources = [ROOT / "Makefile", *sorted((ROOT / ".github/workflows").glob("*.yml"))]
     lines = [line for source in sources for line in source.read_text(encoding="utf-8").splitlines()]
     downloads = [line for line in lines if "curl " in line]
-    assert len(downloads) == 9
+    assert len(downloads) == 7
     for download in downloads:
         assert " --fail " in download
-        assert " --retry 4 --retry-all-errors --retry-max-time 120 --max-time " in download
+        assert " --retry 8 --retry-all-errors --retry-max-time 240 --max-time " in download
 
 
 def test_selected_workflow_receipt_states_the_repository_lifecycle() -> None:

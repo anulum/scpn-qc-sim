@@ -9,8 +9,8 @@
     "tools/check_shared_tools.py": "d7b600e06a4cdd80ee823bdc12c0ef4437aeff26d82010591812494a20337269",
     "tools/foundation_facts.py": "05ec108b5dce5fac17133d3fc0912bf1ebc91d8adc686b90a9e501d2c172c68b",
     "tools/foundation_pins.py": "32dd7779471bbdd278ea5c5cdf4d94e188c9fdbdfa1405baf905907dc866d58c",
-    "tools/workflow_rules.py": "4d3af42d7dc086c851435cba4dae248e539691127365fdbb94044f029333e38a"
+    "tools/workflow_rules.py": "2bbc7785ae9b4527b69bfb3e4d05a76a6f603e7b97fdf5f2f3007a61980bf58a"
   },
-  "release": "0.2.4",
+  "release": "0.2.5",
   "source": "anulum/scpn-qc-foundation-tools"
 }

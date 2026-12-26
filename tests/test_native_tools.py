@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from bootstrap_native_tools import bootstrap_native_tools, main
+from bootstrap_native_tools import TOOLS, bootstrap_native_tools, main
 
 SOURCE = Path(__file__).resolve().parents[1]
 ARCHIVES = (
@@ -247,6 +247,17 @@ def test_separately_downloaded_licence_is_admitted_before_installation(
     )
     assert not (candidate / ".tool-cache/native/bin" / tool).exists()
     assert (candidate / ".tool-cache/native/bin/gitleaks").is_file()
+
+
+def test_kept_licence_texts_are_the_published_ones() -> None:
+    """Keep each licence text that a release leaves out byte for byte in the checkout."""
+    kept = SOURCE / "tools/native-licences"
+    separate = {tool.name: tool for tool in TOOLS if tool.licence_download}
+    assert {path.parent.name for path in kept.glob("*/*")} == separate.keys()
+    for name, tool in separate.items():
+        content = (kept / name / tool.licence).read_bytes()
+        assert len(content) == tool.licence_size
+        assert hashlib.sha256(content).hexdigest() == tool.licence_sha256
 
 
 def test_executable_download_is_installed_byte_for_byte(installed: Path) -> None:
