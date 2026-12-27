@@ -59,7 +59,7 @@ def report(root: Path) -> dict[str, object]:
         str(MIN_CONFIDENCE),
     )
     try:
-        code, output = run_child(command, cwd=root, timeout=120)
+        code, output = run_child(command, cwd=root, timeout=300)
     except ChildUnavailableError:
         return {"status": "error", "reason": "vulture unavailable"}
     if code not in REPORTED:

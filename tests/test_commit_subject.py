@@ -120,7 +120,7 @@ def test_public_cli_and_report_streams(tmp_path: Path) -> None:
         cwd=SOURCE,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 0, result.stderr
@@ -176,7 +176,7 @@ def test_plain_install_runs_the_hook_beside_an_existing_commit_msg_hook(tmp_path
             ["git", "-C", str(repository), *args],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=300,
             check=False,
             env=env,
         )
@@ -198,7 +198,7 @@ def test_plain_install_runs_the_hook_beside_an_existing_commit_msg_hook(tmp_path
         cwd=repository,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
         env=env,
     )

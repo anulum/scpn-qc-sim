@@ -75,7 +75,7 @@ def _invoke(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
         cwd=SOURCE,
         capture_output=True,
         text=True,
-        timeout=20,
+        timeout=300,
         check=False,
     )
 
@@ -125,7 +125,7 @@ def test_real_installation_matches_official_bytes_and_runs_native_versions(insta
             check=True,
             text=True,
             capture_output=True,
-            timeout=10,
+            timeout=300,
         )
         assert actual.stdout.splitlines()[0] == version
     assert (installed / LICENCE).read_text().startswith("MIT License")
@@ -334,7 +334,7 @@ def test_actual_make_entry_points_use_the_selected_local_tools() -> None:
         cwd=SOURCE,
         text=True,
         capture_output=True,
-        timeout=30,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr

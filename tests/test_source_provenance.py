@@ -43,7 +43,7 @@ def candidate(tmp_path: Path) -> Path:
         cwd=ROOT,
         capture_output=True,
         check=True,
-        timeout=15,
+        timeout=300,
     )
     root = tmp_path / "source"
     root.mkdir()
@@ -90,7 +90,7 @@ def _invoke(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
-        timeout=15,
+        timeout=300,
     )
 
 

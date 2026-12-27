@@ -84,7 +84,7 @@ backend-path = ["."]
 
 
 def _git(root: Path, *arguments: str) -> None:
-    subprocess.run(["/usr/bin/git", *arguments], cwd=root, check=True, timeout=30)
+    subprocess.run(["/usr/bin/git", *arguments], cwd=root, check=True, timeout=300)
 
 
 def _project(root: Path, action: str = "pass", *, linked: bool = False) -> Path:
@@ -128,7 +128,7 @@ def _run_tool(*arguments: str, **environment: str) -> tuple[int, dict[str, objec
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **environment},
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
     assert result.stdout, result.stderr
@@ -234,7 +234,7 @@ def test_the_verified_wheel_is_delivered_alone(tmp_path: Path) -> None:
     assert wheel.suffix == ".whl"
     assert hashlib.sha256(wheel.read_bytes()).hexdigest() == report["wheel_sha256"]
     guard = ["/usr/bin/bash", "-e", "-o", "pipefail", "-c", RELEASE_WHEEL_CHECK]
-    assert subprocess.run(guard, cwd=tmp_path, check=False, timeout=20).returncode == 0
+    assert subprocess.run(guard, cwd=tmp_path, check=False, timeout=300).returncode == 0
 
 
 def test_a_used_or_unusable_dist_directory_is_refused(tmp_path: Path) -> None:

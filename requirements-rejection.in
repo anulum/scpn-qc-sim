@@ -7,4 +7,4 @@
 # SCPN-QC-SIM — bounded repository workflows
 
 # Instrument only the real unsupported Python test fixture.
-coverage==7.18.0
+coverage==7.18.1

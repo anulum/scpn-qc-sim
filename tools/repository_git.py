@@ -62,7 +62,7 @@ def inspect_repository_git(root: Path) -> tuple[InventoryIssue, ...]:
                 ["/usr/bin/git", "--no-optional-locks", "-c", "core.fsmonitor=false", *arguments],
                 cwd=root,
                 input_bytes=("\0".join(PRIVATE_PROBES) + "\0").encode("utf-8"),
-                timeout=15,
+                timeout=300,
             )
             stdout = raw.decode("utf-8", errors="strict")
         except (ChildUnavailableError, UnicodeError):

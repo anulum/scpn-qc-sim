@@ -16,7 +16,7 @@ version = "0.1.0.dev0"
 description = "Reference simulation for quantum computing; first capability: thermal photon occupation of a matched passive microwave line."
 requires-python = ">=3.13.16,<3.14"
 license = "AGPL-3.0-or-later"
-license-files = ["LICENSES/AGPL-3.0-or-later.txt"]
+license-files = ["LICENSES/AGPL-3.0-or-later.txt", "NOTICE.md"]
 authors = [{ name = "Miroslav Šotek", email = "protoscience@anulum.li" }]
 dependencies = []
 

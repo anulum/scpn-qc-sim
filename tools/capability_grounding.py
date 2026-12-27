@@ -74,7 +74,7 @@ def tracked_files(root: Path) -> frozenset[str] | InventoryIssue:
                 "-z",
             ],
             cwd=root,
-            timeout=15,
+            timeout=300,
         )
         text = raw.decode("utf-8", errors="strict")
     except (ChildUnavailableError, UnicodeError):

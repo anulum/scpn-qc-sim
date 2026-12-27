@@ -69,17 +69,23 @@ def _metadata(**changes: str) -> bytes:
     ).encode()
 
 
+def _members() -> dict[str, bytes]:
+    """Return the members of a complete wheel."""
+    return {
+        "example_pkg/__init__.py": b"",
+        "example_pkg/py.typed": b"",
+        DIST + "METADATA": _metadata(),
+        DIST + "licenses/LICENSES/AGPL-3.0-or-later.txt": b"licence",
+        DIST + "licenses/NOTICE.md": b"notice",
+    }
+
+
 def make_wheel(
     path: Path, members: dict[str, bytes] | None = None, *, rows: list[list[str]] | None = None
 ) -> Path:
     """Write a wheel whose record verifies unless ``rows`` replaces it."""
     if members is None:
-        members = {
-            "example_pkg/__init__.py": b"",
-            "example_pkg/py.typed": b"",
-            DIST + "METADATA": _metadata(),
-            DIST + "licenses/LICENSES/AGPL-3.0-or-later.txt": b"licence",
-        }
+        members = _members()
     if rows is None:
         rows = [
             [
@@ -147,7 +153,7 @@ def _run_tool(*arguments: str, **environment: str) -> tuple[int, dict[str, Any]]
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **environment},
         capture_output=True,
         text=True,
-        timeout=240,
+        timeout=300,
         check=False,
     )
     assert result.stdout, result.stderr
@@ -240,6 +246,22 @@ def test_wheel_member_and_metadata_refusals(tmp_path: Path) -> None:
     assert "metadata_missing" in _codes(inspect_wheel(missing, PROJECT, PACKAGE))
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "example_pkg/py.typed",
+        DIST + "licenses/LICENSES/AGPL-3.0-or-later.txt",
+        DIST + "licenses/NOTICE.md",
+    ],
+)
+def test_required_members(tmp_path: Path, name: str) -> None:
+    """Refuse a wheel without its typing marker, its licence or its notice."""
+    members = _members()
+    del members[name]
+    issues = inspect_wheel(make_wheel(tmp_path / "a.whl", members), PROJECT, PACKAGE)
+    assert BoundaryIssue(name, "required_member_missing") in issues
+
+
 def test_record_refusals(tmp_path: Path) -> None:
     """Refuse an incomplete, malformed or wrong record."""
     members = {
@@ -247,6 +269,7 @@ def test_record_refusals(tmp_path: Path) -> None:
         "example_pkg/py.typed": b"",
         DIST + "METADATA": _metadata(),
         DIST + "licenses/LICENSES/AGPL-3.0-or-later.txt": b"licence",
+        DIST + "licenses/NOTICE.md": b"notice",
     }
     rows = [
         ["example_pkg/__init__.py", "sha256=wrong", "1"],

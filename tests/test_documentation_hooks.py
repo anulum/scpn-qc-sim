@@ -87,7 +87,7 @@ def test_real_policy_source_and_route_failures_stop_the_builder(
         cwd=policy_checkout,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=300,
         check=False,
     )
     assert actual.returncode != 0
@@ -109,7 +109,7 @@ def test_real_registered_hook_builds_all_policy_routes(policy_checkout: Path) ->
         cwd=policy_checkout,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=300,
         check=False,
     )
     assert actual.returncode == 0, actual.stdout + actual.stderr

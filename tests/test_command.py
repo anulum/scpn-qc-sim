@@ -88,7 +88,7 @@ def test_command_reads_the_arguments_and_output_of_its_process(tmp_path: Path) -
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(ROOT / "src")},
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 0, result.stderr

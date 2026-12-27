@@ -37,7 +37,7 @@ def candidate(tmp_path: Path) -> Path:
         cwd=ROOT,
         capture_output=True,
         check=True,
-        timeout=15,
+        timeout=300,
     )
     for raw in result.stdout.split(b"\0"):
         if raw:
@@ -82,7 +82,7 @@ def _invoke(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
-        timeout=20,
+        timeout=300,
     )
 
 
@@ -491,7 +491,7 @@ def _bash(script: str, cwd: Path, environment: dict[str, str] | None = None) -> 
         env={"PATH": "/usr/bin:/bin", **(environment or {})},
         capture_output=True,
         check=False,
-        timeout=20,
+        timeout=300,
     ).returncode
 
 

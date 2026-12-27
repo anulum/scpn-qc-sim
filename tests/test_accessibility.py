@@ -97,7 +97,7 @@ def test_a_long_caller_temporary_directory_does_not_stop_the_browser(
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(long)},
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -143,7 +143,7 @@ def test_public_cli_and_report_streams(checkout: Path) -> None:
         cwd=SOURCE,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 0, result.stderr

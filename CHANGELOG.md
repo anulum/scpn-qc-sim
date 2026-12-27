@@ -37,8 +37,18 @@ SCPN-QC-SIM — repository foundation
 - The first implemented capability, the passive line model `scpn_qc_sim.thermal_line`, run as `scpn-qc-sim thermal-line predict`. It predicts the mean thermal photon occupation after each stage of a matched passive microwave line at one frequency and refuses values outside its stated ranges. The model keeps its arguments, its prediction bytes and its module invocation. The prediction schema `scpn_qc_sim.passive_line_prediction.v1` is qualified, and the repository moves to computational-prototype maturity.
 - Three preflight checks at the installed-artefact boundary: an offline wheel build installed and exercised outside the checkout, a two-export reproducible-build comparison, and guard mutation of the package against hand-written expectations.
 
+### Fixed
+
+- The thermal line command names a stage temperature or loss that is no number with a fixed reason.
+
 ### Changed
 
+- The development locks take `coverage` 7.18.1, `types-PyYAML` 6.0.12.20261226 and `webcolors` 26.12.0.
+- The wheel holds `NOTICE.md`.
+- The offline link check opens `index.html` for an address that ends in a folder.
+- A child process that gets no input reads an empty one instead of the input of the caller.
+- `repository-domain.json` and its schema no longer hold the field `validation_profile`.
+- Time limits of the tests and of the repository checks are at least 300 and 600 seconds.
 - The development tools, the workflow actions and the native tools move to their newest compatible releases, among them
   uv 0.14.0, ruff 0.17.8, mypy 2.5.0, Vale 3.33.1, OSV-Scanner 2.8.1 and CodeQL 2.27.7. The development environment
   uses CPython 3.13.18; the supported range is unchanged. The shared foundation tools are release 0.2.5. Vale 3.33.1

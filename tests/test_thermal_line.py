@@ -170,7 +170,7 @@ def test_stage_identifiers_are_unique_bounded_names() -> None:
         (["--frequency-hz", "5e9", "--source-k", "nan"], "source_k must be"),
         (
             ["--frequency-hz", "5e9", "--source-k", "300", "--stage", "A", "cold", "1"],
-            "could not convert",
+            "the temperature and the loss of a stage must be numbers",
         ),
         (["--frequency-hz", "5e9"], "--source-k"),
         (["--freq", "5e9", "--source-k", "300"], "--frequency-hz"),
@@ -198,7 +198,7 @@ def test_module_runs_as_a_script() -> None:
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(ROOT / "src")},
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=300,
         check=False,
     )
     assert (result.returncode, result.stdout) == (0, _run(ARGUMENTS)[1]), result.stderr

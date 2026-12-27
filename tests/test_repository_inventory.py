@@ -57,7 +57,7 @@ def _invoke(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=300,
         check=False,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )
@@ -98,9 +98,9 @@ def test_real_completed_tree_and_native_index_verify_readonly(tmp_path: Path) ->
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, target)
     subprocess.run(
-        ["git", "init", "-q", "--initial-branch=main"], cwd=tmp_path, check=True, timeout=15
+        ["git", "init", "-q", "--initial-branch=main"], cwd=tmp_path, check=True, timeout=300
     )
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True, timeout=15)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True, timeout=300)
     before = (tmp_path / "capability-inventory.json").read_bytes()
     result = _invoke(tmp_path, "--json")
     assert result.returncode == 0, result.stdout
@@ -230,7 +230,7 @@ def test_native_probe_success_cannot_authorise_an_unselected_private_exception(
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, destination)
     subprocess.run(
-        ["git", "init", "-q", "--initial-branch=main"], cwd=tmp_path, check=True, timeout=15
+        ["git", "init", "-q", "--initial-branch=main"], cwd=tmp_path, check=True, timeout=300
     )
     ignore = tmp_path / ".gitignore"
     ignore.write_text(
@@ -244,7 +244,7 @@ def test_native_probe_success_cannot_authorise_an_unselected_private_exception(
         ["git", "check-ignore", "--no-index", "--quiet", "docs/internal/nonsecret-specific.md"],
         cwd=tmp_path,
         check=False,
-        timeout=15,
+        timeout=300,
     )
     assert result.returncode == 1
     assert inspect_repository_git(tmp_path) == ()

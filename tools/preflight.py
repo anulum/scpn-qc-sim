@@ -19,7 +19,7 @@ from typing import TextIO
 from check_repository_metadata import SCOPE
 from preflight_checks import CHECKS, CheckResult, run_check
 
-#: The command profile for each Tier 0 requirement set; the descriptor's maturity selects one.
+#: The command profile for each requirement set; the descriptor's maturity selects one.
 PROFILES = {"local_scaffold": "local-scaffold", "implemented_capability": "implemented-capability"}
 
 

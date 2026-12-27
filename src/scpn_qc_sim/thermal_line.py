@@ -179,7 +179,10 @@ def main(argv: Sequence[str] | None = None, *, output: TextIO | None = None) -> 
     parser.add_argument("--stage", nargs=3, action="append", default=[], metavar=("ID", "K", "DB"))
     args = parser.parse_args(argv)
     try:
-        stages = ((name, float(k), float(db)) for name, k, db in args.stage)
+        stages = [(name, float(k), float(db)) for name, k, db in args.stage]
+    except ValueError:
+        parser.error("the temperature and the loss of a stage must be numbers")
+    try:
         result = predict_occupation(args.frequency_hz, args.source_k, stages)
     except ValueError as error:
         parser.error(str(error))

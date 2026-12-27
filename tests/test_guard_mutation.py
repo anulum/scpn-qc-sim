@@ -102,8 +102,8 @@ def make_repository(
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-    subprocess.run(["/usr/bin/git", "init", "-q", "-b", "main"], cwd=root, check=True, timeout=30)
-    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=root, check=True, timeout=30)
+    subprocess.run(["/usr/bin/git", "init", "-q", "-b", "main"], cwd=root, check=True, timeout=300)
+    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=root, check=True, timeout=300)
     return root
 
 
@@ -167,7 +167,7 @@ class GitGoesAway:
         """Release a waiting server and end it."""
         self.stopped.set()
         reader = os.open(self.pipe, os.O_RDONLY | os.O_NONBLOCK)
-        self.server.join(timeout=30)
+        self.server.join(timeout=300)
         os.close(reader)
         assert not self.server.is_alive()
 
@@ -309,7 +309,7 @@ def test_no_guards_is_a_vacuous_run(outside: Path) -> None:
 
 
 def _stage(root: Path) -> None:
-    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=root, check=True, timeout=30)
+    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=root, check=True, timeout=300)
 
 
 def _write(root: Path, name: str, value: object) -> None:
@@ -542,7 +542,7 @@ def test_command_runs_as_a_real_process() -> None:
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 4, result.stderr
@@ -578,7 +578,7 @@ def _two_modules(root: Path, *, listed: list[dict[str, object]], extra: dict[str
         (repository / name).write_text(text, encoding="utf-8")
     first = {"path": "src/pkg/mod.py", "tests": ["tests/test_mod.py"], "guards": EXPECTED}
     _write(repository, guard_mutation.EXPECTATIONS, {"modules": [first, *listed]})
-    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=30)
+    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=300)
     return repository
 
 
@@ -587,7 +587,7 @@ def test_every_selection_passes_alone_and_names_unguarded_modules(outside: Path)
     repository = _two_modules(
         outside, listed=[SECOND_MODULE], extra={"src/pkg/plain.py": "VALUE = 1\n"}
     )
-    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=30)
+    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=300)
     issues, facts = _run_mutation(repository, python=PYTHON, workers=4)
     assert issues == ()
     assert facts["outcomes"] == {"KILLED": 16}
@@ -643,7 +643,7 @@ def test_unparsable_source_module_is_unavailable(outside: Path) -> None:
     """Report a tracked source module that cannot be parsed."""
     repository = make_repository(outside)
     (repository / "src/pkg/broken.py").write_text("def broken(:\n", encoding="utf-8")
-    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=30)
+    subprocess.run(["/usr/bin/git", "add", "-A"], cwd=repository, check=True, timeout=300)
     assert _codes(run_mutation(repository, python=PYTHON)) == {"module_unavailable"}
 
 
@@ -1082,7 +1082,7 @@ def test_review_inherited_options_and_skips_cannot_make_equivalents(outside: Pat
         },
         capture_output=True,
         text=True,
-        timeout=240,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr

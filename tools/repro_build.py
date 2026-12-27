@@ -67,7 +67,7 @@ def export_index(root: Path, target: Path) -> BoundaryIssue | None:
         "--prefix=" + str(target) + "/",
     ]
     try:
-        returncode, _ = run_child(command, cwd=root, timeout=60)
+        returncode, _ = run_child(command, cwd=root, timeout=300)
     except ChildUnavailableError:
         return BoundaryIssue("git", "export_unavailable", 3)
     if returncode != 0 or not target.is_dir():
@@ -103,7 +103,7 @@ def _versions(root: Path) -> dict[str, str]:
     pins = (root / "requirements-dev.txt").read_text(encoding="utf-8")
     match = re.search(r"^poetry-core==([^\s\\]+)", pins, re.MULTILINE)
     try:
-        _, raw = run_child([str(root / UV), "--version"], cwd=root, timeout=30)
+        _, raw = run_child([str(root / UV), "--version"], cwd=root, timeout=300)
         uv = raw.decode("utf-8").split()[1]
     except (ChildUnavailableError, UnicodeError, IndexError):
         uv = "unavailable"

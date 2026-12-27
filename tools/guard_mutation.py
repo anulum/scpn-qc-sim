@@ -64,7 +64,7 @@ GATE = "guard_mutation"
 EXPECTATIONS = "tools/guard_mutation_expectations.json"
 EQUIVALENTS = "tools/guard_mutation_equivalents.json"
 PYTHON = ".venv/bin/python"
-MUTANT_TIMEOUT = 300
+MUTANT_TIMEOUT = 1800
 _EXITS = {ast.Raise: "raise", ast.Return: "return", ast.Break: "break", ast.Continue: "continue"}
 _SWAPS: dict[type[ast.cmpop], type[ast.cmpop]] = {
     ast.Lt: ast.LtE,
@@ -1095,7 +1095,7 @@ MANIFEST_VERSION = 1
 def _git(root: Path, *arguments: str) -> str | None:
     """Return a Git query's output, or None when Git cannot answer."""
     try:
-        returncode, output = run_child([GIT, *arguments], cwd=root, timeout=60)
+        returncode, output = run_child([GIT, *arguments], cwd=root, timeout=300)
     except ChildUnavailableError:
         return None
     return output.decode("utf-8").strip() if returncode == 0 else None

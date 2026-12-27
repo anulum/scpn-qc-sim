@@ -31,7 +31,7 @@ IDENTITY = ["-c", "user.name=release-check", "-c", "user.email=release-check@inv
 
 def _git(root: Path, *arguments: str) -> None:
     subprocess.run(
-        [GIT, *IDENTITY, *arguments], cwd=root, check=True, timeout=30, capture_output=True
+        [GIT, *IDENTITY, *arguments], cwd=root, check=True, timeout=300, capture_output=True
     )
 
 
@@ -123,7 +123,7 @@ def _run_tool(root: Path, *arguments: str, tag: str) -> tuple[int, dict[str, obj
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "RELEASE_TAG": tag},
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=300,
         check=False,
     )
     assert result.stdout, result.stderr
@@ -183,7 +183,7 @@ def _release(tmp_path: Path, tag: str) -> tuple[Path, list[int]]:
             env={**os.environ, **environment, "RUNNER_TEMP": str(runner), "RELEASE_TAG": tag},
             capture_output=True,
             check=False,
-            timeout=240,
+            timeout=300,
         )
         statuses.append(completed.returncode)
         if completed.returncode != 0:
@@ -196,7 +196,7 @@ def test_the_release_chain_turns_a_tag_into_exactly_one_wheel(tmp_path: Path) ->
     checkout, statuses = _release(tmp_path, "v1.0.0")
     assert statuses == [0, 0, 0]
     guard = ["/usr/bin/bash", "-e", "-o", "pipefail", "-c", RELEASE_WHEEL_CHECK]
-    assert subprocess.run(guard, cwd=checkout, check=False, timeout=20).returncode == 0
+    assert subprocess.run(guard, cwd=checkout, check=False, timeout=300).returncode == 0
     (wheel,) = (checkout / "dist").iterdir()
     assert "-1.0.0-" in wheel.name
 

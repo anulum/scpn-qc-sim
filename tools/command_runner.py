@@ -47,7 +47,8 @@ def run_child(
     environment : collections.abc.Mapping of str to str, optional
         Complete child environment; the parent's environment when omitted.
     input_bytes : bytes, optional
-        Bytes written to the child's standard input.
+        Bytes written to the child's standard input. Without them the child reads an empty input,
+        never that of the caller.
     stdout : typing.BinaryIO, optional
         File receiving standard output. When omitted, standard output is captured and returned.
     stderr : typing.BinaryIO, optional
@@ -77,6 +78,7 @@ def run_child(
             cwd=cwd,
             env=None if environment is None else dict(environment),
             input=input_bytes,
+            stdin=subprocess.DEVNULL if input_bytes is None else None,
             stdout=subprocess.PIPE if stdout is None else stdout,
             stderr=subprocess.PIPE if stderr is None else stderr,
             timeout=timeout,

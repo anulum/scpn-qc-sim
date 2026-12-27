@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import ast
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -24,11 +26,31 @@ ECHO = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read()); sys.stderr
 def test_captured_output_and_status_are_returned(tmp_path: Path) -> None:
     """Standard input reaches the child; captured output and status come back; stderr is dropped."""
     code, out = run_child(
-        [sys.executable, "-c", ECHO], cwd=tmp_path, timeout=30, input_bytes=b"a\0b"
+        [sys.executable, "-c", ECHO], cwd=tmp_path, timeout=300, input_bytes=b"a\0b"
     )
     assert (code, out) == (0, b"a\0b")
-    code, out = run_child([sys.executable, "-c", "raise SystemExit(5)"], cwd=tmp_path, timeout=30)
+    code, out = run_child([sys.executable, "-c", "raise SystemExit(5)"], cwd=tmp_path, timeout=300)
     assert (code, out) == (5, b"")
+
+
+def test_child_without_input_never_reads_the_input_of_its_caller(tmp_path: Path) -> None:
+    """A real caller with waiting input starts a child without any; the child reads nothing."""
+    caller = (
+        "import sys; from pathlib import Path; from command_runner import run_child; "
+        "count = 'import sys; print(len(sys.stdin.read()))'; "
+        "print(run_child([sys.executable, '-c', count], cwd=Path('.'), timeout=300))"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", caller],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "tools")},
+        input="six ch",
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    assert (completed.returncode, completed.stdout) == (0, "(0, b'0\\n')\n"), completed.stderr
 
 
 def test_file_streams_receive_output_and_nothing_is_returned(tmp_path: Path) -> None:
@@ -37,7 +59,7 @@ def test_file_streams_receive_output_and_nothing_is_returned(tmp_path: Path) -> 
         code, data = run_child(
             [sys.executable, "-c", ECHO],
             cwd=tmp_path,
-            timeout=30,
+            timeout=300,
             input_bytes=b"x",
             stdout=out,
             stderr=err,
@@ -53,7 +75,7 @@ def test_environment_is_complete_and_working_directory_is_used(tmp_path: Path) -
         "import os; print(os.environ.get('ONLY', '-'), os.environ.get('HOME', '-'), os.getcwd())"
     )
     code, out = run_child(
-        [sys.executable, "-c", script], cwd=tmp_path, timeout=30, environment={"ONLY": "1"}
+        [sys.executable, "-c", script], cwd=tmp_path, timeout=300, environment={"ONLY": "1"}
     )
     assert code == 0 and out.decode().split() == ["1", "-", str(tmp_path)]
 

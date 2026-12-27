@@ -19,7 +19,7 @@ accessibility: docs
 	.venv/bin/python tools/check_accessibility.py --root . --json
 
 links: docs
-	.tool-cache/native/bin/lychee --offline --include-fragments --no-progress --root-dir $(CURDIR)/.tool-cache/site .tool-cache/site
+	.tool-cache/native/bin/lychee --offline --include-fragments --index-files index.html --no-progress --root-dir $(CURDIR)/.tool-cache/site .tool-cache/site
 
 licence: .venv/bin/reuse
 	.venv/bin/reuse --no-multiprocessing lint

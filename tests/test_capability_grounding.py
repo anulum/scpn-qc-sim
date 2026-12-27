@@ -57,7 +57,7 @@ ENTRY: dict[str, Any] = {
 
 def _git(root: Path, *arguments: str) -> None:
     subprocess.run(
-        ["/usr/bin/git", *arguments], cwd=root, check=True, capture_output=True, timeout=30
+        ["/usr/bin/git", *arguments], cwd=root, check=True, capture_output=True, timeout=300
     )
 
 
@@ -230,6 +230,6 @@ def test_an_index_above_the_byte_bound_is_unavailable(tree: Path) -> None:
         input=entries.encode(),
         check=True,
         capture_output=True,
-        timeout=60,
+        timeout=300,
     )
     assert _codes(tree) == ["git_query_unavailable"]

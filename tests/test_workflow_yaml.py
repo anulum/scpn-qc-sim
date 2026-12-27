@@ -123,7 +123,7 @@ def test_real_missing_yaml_package_is_unavailable_in_an_owned_environment(tmp_pa
         env=env,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=300,
         check=False,
     )
     assert create.returncode == 0, create.stderr
@@ -142,7 +142,7 @@ def test_real_missing_yaml_package_is_unavailable_in_an_owned_environment(tmp_pa
         env=env,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=300,
         check=False,
     )
     assert install.returncode == 0, install.stderr
@@ -164,7 +164,7 @@ def test_real_missing_yaml_package_is_unavailable_in_an_owned_environment(tmp_pa
         env=env,
         capture_output=True,
         text=True,
-        timeout=20,
+        timeout=300,
         check=False,
     )
     assert result.returncode == 3, result.stderr

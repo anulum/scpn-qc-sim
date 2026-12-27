@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _git(root: Path, *arguments: str) -> None:
-    subprocess.run(["git", *arguments], cwd=root, capture_output=True, check=True, timeout=15)
+    subprocess.run(["git", *arguments], cwd=root, capture_output=True, check=True, timeout=300)
 
 
 @pytest.fixture

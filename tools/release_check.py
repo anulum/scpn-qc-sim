@@ -67,7 +67,7 @@ def check_release(root: Path, tag: str) -> tuple[list[dict[str, str]], dict[str,
         reasons.append({"path": "pyproject.toml", "code": "version_not_a_release"})
     try:
         returncode, _ = run_child(
-            [GIT, "merge-base", "--is-ancestor", "HEAD", MAIN], cwd=root, timeout=60
+            [GIT, "merge-base", "--is-ancestor", "HEAD", MAIN], cwd=root, timeout=300
         )
     except ChildUnavailableError:
         returncode = -1

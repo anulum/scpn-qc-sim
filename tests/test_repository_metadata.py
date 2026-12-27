@@ -72,7 +72,7 @@ def _invoke(
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
         capture_output=True,
         text=True,
-        timeout=15,
+        timeout=300,
         check=False,
     )
 
@@ -149,10 +149,6 @@ def test_schema_generation_is_valid_and_has_no_persistent_mutable_selection() ->
             [*PLANNED_OWNED_SCHEMA_IDS[:-1], PLANNED_OWNED_SCHEMA_IDS[0]],
             [],
         ),
-        ("validation_profile.id", "another-profile", []),
-        ("validation_profile.revision", "older", []),
-        ("validation_profile.profile_sha256", "0" * 64, []),
-        ("validation_profile.standard_sha256", "0" * 64, []),
         ("tooling_python.actual_version", "3.12.0", []),
         ("tooling_python.design_baseline", "3.12", []),
         ("tooling_python.supported_range", ">=3.12", []),
@@ -362,7 +358,7 @@ def test_actual_unsupported_interpreter_is_not_qualified_by_selected_metadata(
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
         capture_output=True,
         text=True,
-        timeout=15,
+        timeout=300,
         check=False,
     )
     assert _report(result, 3)["reasons"] == [

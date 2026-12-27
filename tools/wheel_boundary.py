@@ -44,7 +44,7 @@ UV = ".venv/bin/uv"
 PYTHON = ".venv/bin/python"
 CASES = "tools/wheel_boundary_cases.json"
 MAX_REPORT_BYTES = 1_048_576
-CHILD_TIMEOUT = 120.0
+CHILD_TIMEOUT = 300.0
 _PROBE = """
 import importlib, importlib.metadata as md, json, sys, sysconfig
 from pathlib import Path
@@ -266,6 +266,7 @@ def inspect_wheel(
         for required in (
             f"{project.import_name}/py.typed",
             dist_info + "licenses/LICENSES/AGPL-3.0-or-later.txt",
+            dist_info + "licenses/NOTICE.md",
         ):
             if required not in names:
                 issues.append(BoundaryIssue(required, "required_member_missing"))

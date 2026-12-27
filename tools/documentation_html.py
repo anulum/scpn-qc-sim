@@ -52,6 +52,15 @@ class _Parser(HTMLParser):
         self._pre = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Record the links, anchors and headings that an opening tag declares.
+
+        Parameters
+        ----------
+        tag : str
+            Lower-case name of the element.
+        attrs : list of tuple of str and str or None
+            The element's attributes in their order.
+        """
         if tag in {"script", "style"}:
             self._ignored = True
         if tag == "pre":
@@ -67,12 +76,26 @@ class _Parser(HTMLParser):
                     self.headings.add(value)
 
     def handle_endtag(self, tag: str) -> None:
+        """Leave an ignored or a preformatted element.
+
+        Parameters
+        ----------
+        tag : str
+            Lower-case name of the element.
+        """
         if tag in {"script", "style"}:
             self._ignored = False
         if tag == "pre":
             self._pre = max(0, self._pre - 1)
 
     def handle_data(self, data: str) -> None:
+        """Record visible text and whether it stands in a preformatted element.
+
+        Parameters
+        ----------
+        data : str
+            The decoded character data.
+        """
         if not self._ignored and data.strip():
             self.text.append((data, self._pre > 0))
 

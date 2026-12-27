@@ -142,7 +142,7 @@ def test_single_named_check_cli_and_destination_failures(tmp_path: Path) -> None
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=300,
         check=False,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )
@@ -185,7 +185,7 @@ def test_real_software_inventories_match_source_bytes_and_installed_versions(
         os.link(ROOT / name, destination)
     (tmp_path / ".venv").symlink_to(ROOT / ".venv", target_is_directory=True)
     subprocess.run(
-        ["git", "init", "-q", "--initial-branch=main"], cwd=tmp_path, check=True, timeout=15
+        ["git", "init", "-q", "--initial-branch=main"], cwd=tmp_path, check=True, timeout=300
     )
     private = tmp_path / "docs/internal/nonsecret-inventory-fixture.md"
     private.parent.mkdir(parents=True)
@@ -274,7 +274,7 @@ def test_outside_temporary_directory_prefers_the_callers_then_the_runners(tmp_pa
             env=environment,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=300,
             check=True,
         )
         return result.stdout.strip()

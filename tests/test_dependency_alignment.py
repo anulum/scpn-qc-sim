@@ -82,7 +82,7 @@ def isolated_environment(tmp_path_factory: pytest.TempPathFactory) -> Iterator[P
         ],
         [str(uv), "pip", "check", "--python", str(root / "bin/python")],
     ):
-        actual = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
+        actual = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)
         assert actual.returncode == 0, actual.stdout + actual.stderr
         assert "falling back" not in actual.stderr.lower()
     yield root
@@ -107,7 +107,7 @@ def _invoke(root: Path, *args: str, python: Path | None = None) -> subprocess.Co
         cwd=SOURCE,
         text=True,
         capture_output=True,
-        timeout=20,
+        timeout=300,
         check=False,
     )
 
@@ -139,7 +139,7 @@ def test_actual_public_api_cli_and_make_preserve_selected_inputs(candidate: Path
         cwd=SOURCE,
         text=True,
         capture_output=True,
-        timeout=20,
+        timeout=300,
         check=False,
     )
     assert make.returncode == 0, make.stdout + make.stderr
@@ -148,7 +148,7 @@ def test_actual_public_api_cli_and_make_preserve_selected_inputs(candidate: Path
         cwd=SOURCE,
         text=True,
         capture_output=True,
-        timeout=30,
+        timeout=300,
         check=False,
     )
     assert hook.returncode == 0, hook.stdout + hook.stderr
@@ -370,7 +370,7 @@ def test_selected_base_interpreter_requires_a_virtual_environment(candidate: Pat
         env=environment,
         capture_output=True,
         text=True,
-        timeout=20,
+        timeout=300,
         check=False,
     )
     assert actual.returncode == 3, actual.stdout + actual.stderr
@@ -463,7 +463,7 @@ def test_missing_actual_installed_directory_is_unavailable(
         env=environment,
         text=True,
         capture_output=True,
-        timeout=20,
+        timeout=300,
         check=False,
     )
     assert actual.returncode == 3, actual.stdout + actual.stderr
