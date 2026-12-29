@@ -27,10 +27,10 @@ ARCHIVES = (
     "actionlint_1.7.12_linux_amd64.tar.gz",
     "gitleaks_8.30.1_linux_x64.tar.gz",
     "lychee-x86_64-unknown-linux-gnu.tar.gz",
-    "lychee_0.25.0_LICENSE-MIT",
+    "lychee_0.24.2_LICENSE-MIT",
     "osv-scanner_2.8.1_linux_amd64",
     "osv-scanner_2.8.1_LICENSE",
-    "vale_3.33.2_Linux_64-bit.tar.gz",
+    "vale_3.33.1_Linux_64-bit.tar.gz",
     "axe-core-4.14.1.tgz",
 )
 BINARY = ".tool-cache/native/bin/actionlint"
@@ -102,9 +102,9 @@ def test_real_installation_matches_official_bytes_and_runs_native_versions(insta
             "8.30.1",
         ),
         "lychee": (
-            "31d7da1cbb7ecfc3485a990b7d9c2a18c386342667997f6c0ea11a37de501ca8",
+            "87e6e75195df5753f08c53b5c0a13694b8328edd8df009914ae9e29b5000162d",
             "--version",
-            "lychee 0.25.0",
+            "lychee 0.24.2",
         ),
         "osv-scanner": (
             "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f",
@@ -112,9 +112,9 @@ def test_real_installation_matches_official_bytes_and_runs_native_versions(insta
             "osv-scanner version: 2.8.1",
         ),
         "vale": (
-            "665a304ef98919f7c56efa8039607e57244e8ec2ee2fba4874a51ea5ce8aa89f",
+            "5d0bdcb875d7e50d332ac533ee0140c1a7a498a6673646196951f9c343f7746b",
             "--version",
-            "vale version 3.33.2",
+            "vale version 3.33.1",
         ),
     }
     for name, (digest, argument, version) in expected.items():
@@ -228,7 +228,7 @@ def test_existing_native_members_are_never_silently_replaced(
     assert path.lstat().st_mtime_ns == before
 
 
-@pytest.mark.parametrize("download", ["lychee_0.25.0_LICENSE-MIT", "osv-scanner_2.8.1_LICENSE"])
+@pytest.mark.parametrize("download", ["lychee_0.24.2_LICENSE-MIT", "osv-scanner_2.8.1_LICENSE"])
 @pytest.mark.parametrize("mutation", ["missing", "same_size"])
 def test_separately_downloaded_licence_is_admitted_before_installation(
     candidate: Path, download: str, mutation: str
