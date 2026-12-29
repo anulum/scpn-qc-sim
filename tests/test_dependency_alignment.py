@@ -183,6 +183,7 @@ def test_source_receipt_matches_actual_metadata_and_each_package_lock_block() ->
             blocks[current] = ""
         elif current:
             blocks[current] += line + "\n"
+    versions = {record["name"]: record["version"] for record in RECEIPT["packages"]}
     for record in RECEIPT["packages"]:
         name = record["name"]
         actual = installed[name]
@@ -194,6 +195,10 @@ def test_source_receipt_matches_actual_metadata_and_each_package_lock_block() ->
             x for x in actual.metadata.get_all("Classifier", []) if x.startswith("License ::")
         ]
         assert record["requires_dist"] == (actual.requires or [])
+        for edge in record["active_dependencies"]:
+            assert edge["requirement"] in record["requires_dist"]
+            assert edge["selected_name"] == canonicalize_name(Requirement(edge["requirement"]).name)
+            assert edge["selected_version"] == versions[edge["selected_name"]]
         assert "--hash=sha256:" + record["source_artifact"]["sha256"] in blocks[name]
         assert (
             hashlib.sha256(

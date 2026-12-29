@@ -35,7 +35,7 @@ source-provenance: .venv/bin/python
 native-tools-check: .venv/bin/python
 	.venv/bin/python tools/bootstrap_native_tools.py --root . --json
 
-native-tools: .venv/bin/python .tool-cache/native-downloads/actionlint_1.7.12_linux_amd64.tar.gz .tool-cache/native-downloads/gitleaks_8.30.1_linux_x64.tar.gz .tool-cache/native-downloads/lychee-x86_64-unknown-linux-gnu.tar.gz .tool-cache/native-downloads/lychee_0.24.2_LICENSE-MIT .tool-cache/native-downloads/osv-scanner_2.8.1_linux_amd64 .tool-cache/native-downloads/osv-scanner_2.8.1_LICENSE .tool-cache/native-downloads/vale_3.33.1_Linux_64-bit.tar.gz .tool-cache/native-downloads/axe-core-4.14.1.tgz
+native-tools: .venv/bin/python .tool-cache/native-downloads/actionlint_1.7.12_linux_amd64.tar.gz .tool-cache/native-downloads/gitleaks_8.30.1_linux_x64.tar.gz .tool-cache/native-downloads/lychee-x86_64-unknown-linux-gnu.tar.gz .tool-cache/native-downloads/lychee_0.25.0_LICENSE-MIT .tool-cache/native-downloads/osv-scanner_2.8.1_linux_amd64 .tool-cache/native-downloads/osv-scanner_2.8.1_LICENSE .tool-cache/native-downloads/vale_3.33.2_Linux_64-bit.tar.gz .tool-cache/native-downloads/axe-core-4.14.1.tgz
 	.venv/bin/python tools/bootstrap_native_tools.py --root . --install --json
 
 .tool-cache/native-downloads/actionlint_1.7.12_linux_amd64.tar.gz:
@@ -52,11 +52,11 @@ native-tools: .venv/bin/python .tool-cache/native-downloads/actionlint_1.7.12_li
 
 .tool-cache/native-downloads/lychee-x86_64-unknown-linux-gnu.tar.gz:
 	mkdir -p .tool-cache/native-downloads
-	curl --fail --location --proto '=https' --tlsv1.2 --retry 8 --retry-all-errors --retry-max-time 240 --max-time 300 --max-filesize 7626970 --output $@.part https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz || { rm -f -- $@.part; exit 1; }
-	printf '%s  %s\n' '1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
+	curl --fail --location --proto '=https' --tlsv1.2 --retry 8 --retry-all-errors --retry-max-time 240 --max-time 300 --max-filesize 7918399 --output $@.part https://github.com/lycheeverse/lychee/releases/download/lychee-v0.25.0/lychee-x86_64-unknown-linux-gnu.tar.gz || { rm -f -- $@.part; exit 1; }
+	printf '%s  %s\n' '740b9737c542a8fb3f78e1c56542b72963b510c7183c2af15730d6f050d6481f' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
 	mv $@.part $@
 
-.tool-cache/native-downloads/lychee_0.24.2_LICENSE-MIT: tools/native-licences/lychee/LICENSE-MIT
+.tool-cache/native-downloads/lychee_0.25.0_LICENSE-MIT: tools/native-licences/lychee/LICENSE-MIT
 	mkdir -p .tool-cache/native-downloads
 	cp -- $< $@.part
 	printf '%s  %s\n' '7175e5dd1db3111bbab4e5bafcab2544780452bb6ca8f347b0187446498630d1' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
@@ -74,10 +74,10 @@ native-tools: .venv/bin/python .tool-cache/native-downloads/actionlint_1.7.12_li
 	printf '%s  %s\n' 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
 	mv $@.part $@
 
-.tool-cache/native-downloads/vale_3.33.1_Linux_64-bit.tar.gz:
+.tool-cache/native-downloads/vale_3.33.2_Linux_64-bit.tar.gz:
 	mkdir -p .tool-cache/native-downloads
-	curl --fail --location --proto '=https' --tlsv1.2 --retry 8 --retry-all-errors --retry-max-time 240 --max-time 300 --max-filesize 13979977 --output $@.part https://github.com/errata-ai/vale/releases/download/v3.33.1/vale_3.33.1_Linux_64-bit.tar.gz || { rm -f -- $@.part; exit 1; }
-	printf '%s  %s\n' '72ea3b5b3fd73a06c036e30327feba0d0f90b76bb0921164be389f3feeea6bf1' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
+	curl --fail --location --proto '=https' --tlsv1.2 --retry 8 --retry-all-errors --retry-max-time 240 --max-time 300 --max-filesize 13997699 --output $@.part https://github.com/errata-ai/vale/releases/download/v3.33.2/vale_3.33.2_Linux_64-bit.tar.gz || { rm -f -- $@.part; exit 1; }
+	printf '%s  %s\n' 'ef04b950da574cc8eda6bc51293e49efae84026a6a8df7928a7f8ca0333af706' '$@.part' | sha256sum --check --strict || { rm -f -- $@.part; exit 1; }
 	mv $@.part $@
 
 .tool-cache/native-downloads/axe-core-4.14.1.tgz:

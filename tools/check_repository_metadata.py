@@ -22,7 +22,7 @@ REPOSITORY_NAME = "SCPN-QC-SIM"
 LIFECYCLE = "public_repository"
 #: The canonical public remote: the lower-case repository name under the owner account.
 PUBLIC_REMOTE = "https://github.com/anulum/scpn-qc-sim"
-LOCK_SHA256 = "9be77efbd48c248144ecddb34c259cc212bcd91f8830432393a74f90583e159e"
+LOCK_SHA256 = "b87c3b09ff4cc76188f825086d564a41d81300dfe2b8cad53cf1f7bf2740a771"
 MAX_INPUT_BYTES = 1_048_576
 
 
