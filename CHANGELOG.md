@@ -43,6 +43,8 @@ SCPN-QC-SIM — repository foundation
 
 ### Changed
 
+- `NOTICE.md` and `README.md` date the text and data mining reservation 14 December 2026, the day it was first
+  stated in this repository.
 - The development locks take `pymdown-extensions` 14.1 (GHSA-f37v-jhx3-fwrv, GHSA-rqp6-q632-qw36,
   GHSA-prvm-5m5m-wh9v, GHSA-w87c-rh4m-rw6g), `coverage` 7.18.1, `tomlrt` 2.4.1, `types-Markdown` 3.11.5.20261229,
   `types-PyYAML` 6.0.12.20261229 and `webcolors` 26.12.1.

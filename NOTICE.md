@@ -16,7 +16,7 @@ Source is licensed under [AGPL-3.0-or-later](LICENSE). Commercial licensing is a
 
 The ANULUM and Fortis Studio branding assets retain their original attribution. External frameworks, tools, standards and future development distributions retain their own licences. A source licence does not grant rights to research data, signatures, credentials or trademarks beyond their stated terms.
 
-The following owner reservation applies to this repository from its creation on 2026-12-02.
+The following owner reservation has applied to this repository since 2026-12-14.
 
 ## Text and data mining reservation
 
@@ -31,5 +31,5 @@ No permission for such use has been granted beyond what the licence in
 licence permits remain permitted on its terms, including its attribution and
 share-alike conditions.
 
-Reservation made on 2026-12-02. Requests for permission: contact the
+Reservation made on 2026-12-14. Requests for permission: contact the
 rightsholder through the contact listed in this repository.

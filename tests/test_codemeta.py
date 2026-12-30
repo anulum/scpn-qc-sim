@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -35,3 +36,17 @@ def test_codemeta_restates_the_citation_and_archive_metadata() -> None:
         citation["authors"][0]["given-names"],
         citation["authors"][0]["family-names"],
     )
+
+
+def test_notice_and_readme_state_the_same_reservation() -> None:
+    """The data mining reservation has one wording and one date, the day it was first made here."""
+    sections = []
+    for name in ("NOTICE.md", "README.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert text.count("## Text and data mining reservation\n") == 1
+        reserved = text.split("## Text and data mining reservation\n")[1].split("\n## ")[0]
+        sections.append(" ".join(reserved.split()))
+    assert sections[0] == sections[1]
+    assert re.findall(r"Reservation made on ([0-9-]+)\.", sections[0]) == ["2026-12-14"]
+    notice = (ROOT / "NOTICE.md").read_text(encoding="utf-8")
+    assert "has applied to this repository since 2026-12-14." in notice

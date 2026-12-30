@@ -136,5 +136,5 @@ No permission for such use has been granted beyond what the licence in
 licence permits remain permitted on its terms, including its attribution and
 share-alike conditions.
 
-Reservation made on 2026-12-02. Requests for permission: contact the
+Reservation made on 2026-12-14. Requests for permission: contact the
 rightsholder through the contact listed in this repository.
