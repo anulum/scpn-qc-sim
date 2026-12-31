@@ -47,7 +47,8 @@ SCPN-QC-SIM — repository foundation
   stated in this repository.
 - The development locks take `pymdown-extensions` 14.1 (GHSA-f37v-jhx3-fwrv, GHSA-rqp6-q632-qw36,
   GHSA-prvm-5m5m-wh9v, GHSA-w87c-rh4m-rw6g), `coverage` 7.18.1, `tomlrt` 2.4.1, `types-Markdown` 3.11.5.20261229,
-  `types-PyYAML` 6.0.12.20261229 and `webcolors` 26.12.1.
+  `types-PyYAML` 6.0.12.20261230, `types-jsonschema` 4.26.0.20261230, `python-debian` 1.2.0, `zizmor` 1.34.0 and
+  `webcolors` 26.12.1.
 - Each dependency edge in `dependency-provenance.json` names the version that the lock selects; a test compares them.
 - The wheel holds `NOTICE.md`.
 - The offline link check opens `index.html` for an address that ends in a folder.
