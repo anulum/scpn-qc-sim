@@ -56,7 +56,7 @@ SCPN-QC-SIM — repository foundation
 - Time limits of the tests and of the repository checks are at least 300 and 600 seconds.
 - The development tools, the workflow actions and the native tools move to their newest compatible releases, among them
   uv 0.14.0, ruff 0.17.8, mypy 2.5.0, Vale 3.33.1, OSV-Scanner 2.8.1 and CodeQL 2.27.7. The development environment
-  uses CPython 3.13.18; the supported range is unchanged. The shared foundation tools are release 0.2.5. Vale 3.33.1
+  uses CPython 3.13.18; the supported range is unchanged. The shared foundation tools are release 0.3.1. Vale 3.33.1
   also reports matches that releases since 3.30.0 could miss.
 - The CodeQL workflow compares the bundle it downloads with the byte count in the receipt. A test binds the download to
   the version, the digest and the byte count of the receipt.

@@ -33,7 +33,10 @@ HARDEN_STEP: dict[str, object] = {
     "with": HARDEN_INPUTS,
 }
 CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-DEPENDENCY_REVIEW = "actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec"
+DEPENDENCY_REVIEW = (
+    # A release tag can move. The job must use the reviewed action commit.
+    "actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec"
+)
 DEPENDENCY_REVIEW_INPUTS: dict[str, object] = {
     "fail-on-severity": "low",
     "comment-summary-in-pr": "never",
@@ -91,7 +94,10 @@ APPROVED_OPERATIONS: dict[str, list[tuple[str, str]]] = {
             "mkdir -p .tool-cache/codeql\ncurl --fail --location --proto '=https' --tlsv1.2 --retry 8 --retry-all-errors --retry-max-time 240 --max-time 300 --output .tool-cache/codeql/bundle.tar.gz https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux64.tar.gz\nsha256sum --check --strict <<'CHECKSUM'\n3305b7323394d5a0e31b1804bdb6869ecb79417d14b8a7d1ae66e5fdc347ff60  .tool-cache/codeql/bundle.tar.gz\nCHECKSUM\ntest \"$(wc -c < .tool-cache/codeql/bundle.tar.gz)\" -eq 696161987",
         ),
         ("uses", "github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"),
-        ("uses", "github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"),
+        (
+            "uses",
+            "github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
+        ),
     ],
     "docs.yml": [
         *BASE_OPERATIONS,
@@ -100,7 +106,11 @@ APPROVED_OPERATIONS: dict[str, list[tuple[str, str]]] = {
         ("run", "make accessibility"),
     ],
     "dependency-review.yml": [*BASE_OPERATIONS[:2], ("uses", DEPENDENCY_REVIEW)],
-    "pre-commit.yml": [*BASE_OPERATIONS, ("run", "make native-tools"), ("run", "make hook-check")],
+    "pre-commit.yml": [
+        *BASE_OPERATIONS,
+        ("run", "make native-tools"),
+        ("run", "make hook-check"),
+    ],
     "sbom.yml": [*BASE_OPERATIONS, ("run", "make native-tools"), ("run", "make sbom")],
     "security-audit.yml": [
         *BASE_OPERATIONS,
@@ -138,7 +148,10 @@ def _expression(text: str) -> str:
 
 
 def _job_environment(job_class: str) -> dict[str, object]:
-    return {"CI_JOB_CLASS": job_class, "CI_SOURCE_SCOPE": "maintained-python-and-repository"}
+    return {
+        "CI_JOB_CLASS": job_class,
+        "CI_SOURCE_SCOPE": "maintained-python-and-repository",
+    }
 
 
 def _upload(name: str, artifact: str, path: str) -> dict[str, object]:
@@ -167,11 +180,18 @@ _SETUP_STEPS: list[dict[str, object]] = [
         "with": {"persist-credentials": False, "fetch-depth": 0},
     },
     {"name": "Prepare local cache directories", "run": BASE_OPERATIONS[2][1]},
-    {"name": "Select the verified uv release", "uses": SETUP_UV, "with": SETUP_UV_INPUTS},
+    {
+        "name": "Select the verified uv release",
+        "uses": SETUP_UV,
+        "with": SETUP_UV_INPUTS,
+    },
     {"name": "Create the actual tooling environment", "run": BASE_OPERATIONS[4][1]},
 ]
 _RUNTIME_STEPS: list[dict[str, object]] = [
-    {"name": "Provision the real unsupported-runtime fixture", "run": REJECTION_FIXTURE},
+    {
+        "name": "Provision the real unsupported-runtime fixture",
+        "run": REJECTION_FIXTURE,
+    },
     {"name": "Verify native executable identities", "run": "make native-tools"},
 ]
 _TIMING_PREFIX = (
@@ -182,7 +202,11 @@ _TIMING_PREFIX = (
     + "-"
 )
 _TIMING_KEY = (
-    _TIMING_PREFIX + _expression("github.run_id") + "-" + _expression("github.run_attempt")
+    _TIMING_PREFIX
+    + _expression("github.run_id")
+    + "-"
+    # A retry keeps its run ID. Its attempt distinguishes the new sample.
+    + _expression("github.run_attempt")
 )
 _RUN = _expression("github.run_id") + "-" + _expression("github.run_attempt")
 _DOWNLOAD_PLAN: dict[str, object] = {
@@ -250,7 +274,9 @@ CI_JOBS: dict[str, dict[str, object]] = {
         "name": "Repository checks",
         "runs-on": "ubuntu-24.04",
         "timeout-minutes": 20,
-        "outputs": {"report-id": _expression("steps.checks-upload.outputs.artifact-id")},
+        "outputs": {
+            "report-id": _expression("steps.checks-upload.outputs.artifact-id"),
+        },
         "env": _job_environment("correctness"),
         "steps": [
             *_SETUP_STEPS,
@@ -359,7 +385,10 @@ CI_JOBS: dict[str, dict[str, object]] = {
             "RECORD_RESULT": _expression("needs.record.result"),
             "RECORD_REQUIRED": _expression(_MAIN_PUSH),
         },
-        "steps": [HARDEN_STEP, {"name": "Require every real result", "run": _GATE_COMMAND}],
+        "steps": [
+            HARDEN_STEP,
+            {"name": "Require every real result", "run": _GATE_COMMAND},
+        ],
     },
 }
 
@@ -517,7 +546,12 @@ class WorkflowReport:
         return {
             "gate": "workflow_policy",
             "scope": FACTS.scope,
-            "status": {0: "pass", 2: "refused", 3: "unavailable", 4: "invalid"}[self.exit_code],
+            "status": {
+                0: "pass",
+                2: "refused",
+                3: "unavailable",
+                4: "invalid",
+            }[self.exit_code],
             "reasons": [{"path": x.path, "code": x.code} for x in self.reasons],
         }
 
@@ -538,7 +572,9 @@ def _action_valid(action: str, inputs: object) -> bool:
             "languages": "python",
             "build-mode": "none",
             "tools": ".tool-cache/codeql/bundle.tar.gz",
-            "config": "\n".join(["paths:", *(f"  - {path}" for path in FACTS.code_paths)]),
+            "config": "\n".join(
+                ["paths:", *(f"  - {path}" for path in FACTS.code_paths)],
+            ),
             "ram": 4096,
             "threads": 2,
         }
@@ -554,7 +590,10 @@ def _action_valid(action: str, inputs: object) -> bool:
     return False
 
 
-def check_publication_workflow(name: str, value: dict[object, object]) -> list[WorkflowIssue]:
+def check_publication_workflow(
+    name: str,
+    value: dict[object, object],
+) -> list[WorkflowIssue]:
     """Inspect the top level of the one publication workflow.
 
     Publishing a Scorecard result needs an identity token, and the Scorecard
@@ -585,7 +624,10 @@ def check_publication_workflow(name: str, value: dict[object, object]) -> list[W
     return reasons
 
 
-def _publication_job_issues(name: str, job: dict[object, object]) -> list[WorkflowIssue]:
+def _publication_job_issues(
+    name: str,
+    job: dict[object, object],
+) -> list[WorkflowIssue]:
     """Hold the publication job, the only one with an identity token, to its exact shape."""
     reasons: list[WorkflowIssue] = []
     if set(job) != {"name", "runs-on", "timeout-minutes", "if", "permissions", "steps"}:
@@ -604,7 +646,10 @@ def _publication_job_issues(name: str, job: dict[object, object]) -> list[Workfl
     return reasons
 
 
-def check_release_workflow(name: str, value: dict[object, object]) -> list[WorkflowIssue]:
+def check_release_workflow(
+    name: str,
+    value: dict[object, object],
+) -> list[WorkflowIssue]:
     """Hold the release workflow to its exact fields, trigger, empty top-level authority and jobs.
 
     Parameters
@@ -622,7 +667,11 @@ def check_release_workflow(name: str, value: dict[object, object]) -> list[Workf
     reasons: list[WorkflowIssue] = []
     if set(value) != {"name", "on", "permissions", "defaults", "env", "jobs"}:
         reasons.append(WorkflowIssue(name, "release_workflow_fields_not_selected"))
-    if value.get("defaults") != RELEASE_DEFAULTS or value.get("env") != RELEASE_ENVIRONMENT:
+    if (
+        value.get("defaults") != RELEASE_DEFAULTS
+        # A change in either field produces the same tooling diagnostic.
+        or value.get("env") != RELEASE_ENVIRONMENT
+    ):
         reasons.append(WorkflowIssue(name, "tooling_environment_not_selected"))
     if value.get("on") != RELEASE_TRIGGERS:
         reasons.append(WorkflowIssue(name, "release_triggers_not_selected"))
@@ -667,29 +716,9 @@ def check_ci_jobs(name: str, jobs: dict[str, object]) -> list[WorkflowIssue]:
     ]
 
 
-def check_job_policy(name: str, job: object) -> list[WorkflowIssue]:
-    """Inspect one complete job against its selected role and bounded operations.
-
-    Parameters
-    ----------
-    name : str
-        Trusted repository-relative required workflow name.
-    job : object
-        Received YAML job object of one of the seven workflows other than the
-        correctness workflow, whose jobs have their exact contract.
-
-    Returns
-    -------
-    list of WorkflowIssue
-        Every observed job/step/source-policy violation.
-    """
-    if name not in {".github/workflows/" + filename for filename in ROLES if filename != "ci.yml"}:
-        return [WorkflowIssue("workflow_policy", "workflow_name_not_selected")]
+def _job_scope_issues(name: str, job: dict[object, object]) -> list[WorkflowIssue]:
+    """Check the selected fields and source classification."""
     reasons: list[WorkflowIssue] = []
-    if not isinstance(job, dict):
-        return [WorkflowIssue(name, "job_not_object")]
-    if ROLES[Path(name).name] == "publication":
-        return _publication_job_issues(name, job)
     allowed_job_keys = {
         "name",
         "runs-on",
@@ -715,6 +744,12 @@ def check_job_policy(name: str, job: object) -> list[WorkflowIssue]:
         or env.get("CI_SOURCE_SCOPE") != "maintained-python-and-repository"
     ):
         reasons.append(WorkflowIssue(name, "job_scope_unclassified"))
+    return reasons
+
+
+def _execution_issues(name: str, job: dict[object, object]) -> list[WorkflowIssue]:
+    """Check runner, time, permissions and matrix failure policy."""
+    reasons: list[WorkflowIssue] = []
     timeout = job.get("timeout-minutes")
     if type(timeout) is not int or not 1 <= timeout <= 30:
         reasons.append(WorkflowIssue(name, "job_timeout_unbounded"))
@@ -730,38 +765,45 @@ def check_job_policy(name: str, job: object) -> list[WorkflowIssue]:
             reasons.append(WorkflowIssue(name, "matrix_cancels_evidence"))
         if strategy != {"fail-fast": False, "matrix": {"python-version": ["3.13.18"]}}:
             reasons.append(WorkflowIssue(name, "matrix_not_selected"))
-    steps = job.get("steps")
-    if not isinstance(steps, list) or not steps or len(steps) > 20:
-        return [*reasons, WorkflowIssue(name, "steps_not_selected")]
-    actions: list[str] = []
-    operations: list[tuple[str, str]] = []
-    runs: list[str] = []
-    for step in steps:
-        if not isinstance(step, dict):
-            reasons.append(WorkflowIssue(name, "step_not_object"))
-            continue
-        if set(step) - {"name", "id", "uses", "with", "run", "env", "shell"}:
-            reasons.append(WorkflowIssue(name, "step_fields_not_selected"))
-        if "shell" in step and step["shell"] != "bash":
-            reasons.append(WorkflowIssue(name, "step_shell_not_selected"))
-        if any(key in step for key in ("if", "continue-on-error")):
-            reasons.append(WorkflowIssue(name, "step_can_skip_required_work"))
-        action = step.get("uses")
-        command = step.get("run")
-        if isinstance(action, str) and command is None:
-            actions.append(action)
-            operations.append(("uses", action))
-            if "env" in step:
-                reasons.append(WorkflowIssue(name, "action_environment_not_selected"))
-            elif not _action_valid(action, step.get("with")):
-                reasons.append(WorkflowIssue(name, "action_or_inputs_not_selected"))
-        elif isinstance(command, str) and action is None:
-            runs.append(command)
-            operations.append(("run", command))
-            if step.get("env") is not None or "with" in step:
-                reasons.append(WorkflowIssue(name, "command_environment_not_selected"))
-        else:
-            reasons.append(WorkflowIssue(name, "step_operation_ambiguous"))
+    return reasons
+
+
+def _step_issues(
+    name: str, step: dict[object, object], operations: list[tuple[str, str]]
+) -> list[WorkflowIssue]:
+    """Record one unambiguous operation and report violations in policy order."""
+    reasons: list[WorkflowIssue] = []
+    if set(step) - {"name", "id", "uses", "with", "run", "env", "shell"}:
+        reasons.append(WorkflowIssue(name, "step_fields_not_selected"))
+    if "shell" in step and step["shell"] != "bash":
+        reasons.append(WorkflowIssue(name, "step_shell_not_selected"))
+    if any(key in step for key in ("if", "continue-on-error")):
+        reasons.append(WorkflowIssue(name, "step_can_skip_required_work"))
+    action = step.get("uses")
+    command = step.get("run")
+    if isinstance(action, str) and command is None:
+        operations.append(("uses", action))
+        if "env" in step:
+            reasons.append(WorkflowIssue(name, "action_environment_not_selected"))
+        elif not _action_valid(action, step.get("with")):
+            reasons.append(WorkflowIssue(name, "action_or_inputs_not_selected"))
+    elif isinstance(command, str) and action is None:
+        operations.append(("run", command))
+        if step.get("env") is not None or "with" in step:
+            reasons.append(WorkflowIssue(name, "command_environment_not_selected"))
+    else:
+        reasons.append(WorkflowIssue(name, "step_operation_ambiguous"))
+    return reasons
+
+
+def _operation_issues(
+    name: str,
+    operations: list[tuple[str, str]],
+) -> list[WorkflowIssue]:
+    """Compare the ordered operations and required checks for the workflow."""
+    reasons: list[WorkflowIssue] = []
+    actions = {value for kind, value in operations if kind == "uses"}
+    runs = {value for kind, value in operations if kind == "run"}
     if operations != APPROVED_OPERATIONS[Path(name).name]:
         reasons.append(WorkflowIssue(name, "operation_sequence_not_selected"))
     required = {
@@ -778,6 +820,48 @@ def check_job_policy(name: str, job: object) -> list[WorkflowIssue]:
         CODEQL_INIT not in actions or CODEQL_ANALYZE not in actions
     ):
         reasons.append(WorkflowIssue(name, "codeql_analysis_omitted"))
+    return reasons
+
+
+def check_job_policy(name: str, job: object) -> list[WorkflowIssue]:
+    """Inspect one complete job against its selected role and bounded operations.
+
+    Parameters
+    ----------
+    name : str
+        Trusted repository-relative required workflow name.
+    job : object
+        Received YAML job object of one of the seven workflows other than the
+        correctness workflow, whose jobs have their exact contract.
+
+    Returns
+    -------
+    list of WorkflowIssue
+        Every observed job/step/source-policy violation.
+    """
+    if name not in {
+        # The correctness workflow has a separate job contract.
+        ".github/workflows/" + filename
+        for filename in ROLES
+        if filename != "ci.yml"
+    }:
+        return [WorkflowIssue("workflow_policy", "workflow_name_not_selected")]
+    if not isinstance(job, dict):
+        return [WorkflowIssue(name, "job_not_object")]
+    if ROLES[Path(name).name] == "publication":
+        return _publication_job_issues(name, job)
+    reasons = _job_scope_issues(name, job)
+    reasons.extend(_execution_issues(name, job))
+    steps = job.get("steps")
+    if not isinstance(steps, list) or not steps or len(steps) > 20:
+        return [*reasons, WorkflowIssue(name, "steps_not_selected")]
+    operations: list[tuple[str, str]] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            reasons.append(WorkflowIssue(name, "step_not_object"))
+            continue
+        reasons.extend(_step_issues(name, step, operations))
+    reasons.extend(_operation_issues(name, operations))
     if "if" in job:
         reasons.append(WorkflowIssue(name, "required_job_can_skip"))
     return reasons

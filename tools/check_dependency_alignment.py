@@ -74,7 +74,12 @@ class DependencyReport:
         return {
             "gate": "dependency_alignment",
             "scope": "selected_tooling_inputs_and_installed_metadata",
-            "status": {0: "pass", 2: "refused", 3: "unavailable", 4: "invalid"}[self.exit_code],
+            "status": {
+                0: "pass",
+                2: "refused",
+                3: "unavailable",
+                4: "invalid",
+            }[self.exit_code],
             "reasons": [{"path": x.path, "code": x.code} for x in self.reasons],
         }
 
@@ -100,27 +105,39 @@ def _read(root: Path, name: str) -> bytes | DependencyIssue:
     return data
 
 
-def _installed(selection: _Selection) -> list[DependencyIssue]:
+def _distribution_issues(site: Path, directories: set[str]) -> list[DependencyIssue]:
+    """Find unexpected distributions within the site entry limit."""
     reasons: list[DependencyIssue] = []
-    site = Path(sysconfig.get_path("purelib"))
-    expected = selection["installed_metadata_sha256"]
-    directories = {Path(name).parts[0] for name in expected}
     try:
         seen = 0
         for entry in site.iterdir():
             seen += 1
             if seen > 4096:
                 reasons.append(
-                    DependencyIssue("installed_environment", "site_entry_limit_exceeded")
+                    DependencyIssue(
+                        "installed_environment",
+                        "site_entry_limit_exceeded",
+                    )
                 )
                 break
             if entry.name.endswith((".dist-info", ".egg-info")):
                 if entry.name not in directories:
                     reasons.append(
-                        DependencyIssue("installed_environment", "unselected_distribution")
+                        DependencyIssue(
+                            "installed_environment",
+                            "unselected_distribution",
+                        )
                     )
     except OSError:
         reasons.append(DependencyIssue("installed_environment", "site_unavailable", 3))
+    return reasons
+
+
+def _installed(selection: _Selection) -> list[DependencyIssue]:
+    site = Path(sysconfig.get_path("purelib"))
+    expected = selection["installed_metadata_sha256"]
+    directories = {Path(name).parts[0] for name in expected}
+    reasons = _distribution_issues(site, directories)
     for name, digest in expected.items():
         data = _read(site, name)
         if isinstance(data, DependencyIssue):
@@ -130,7 +147,9 @@ def _installed(selection: _Selection) -> list[DependencyIssue]:
     for name in selection["console_scripts"]:
         path = Path(sys.prefix) / "bin" / name
         if not path.is_file() or not os.access(path, os.X_OK):
-            reasons.append(DependencyIssue(name, "selected_console_script_unavailable", 3))
+            reasons.append(
+                DependencyIssue(name, "selected_console_script_unavailable", 3),
+            )
     return reasons
 
 
@@ -163,19 +182,31 @@ def validate_dependency_alignment(root: Path) -> DependencyReport:
         if b"\0" in os.fsencode(root):
             raise ValueError("invalid repository root")
     except ValueError:
-        return DependencyReport((DependencyIssue("invocation", "invalid_repository_root", 4),))
+        return DependencyReport(
+            (DependencyIssue("invocation", "invalid_repository_root", 4),),
+        )
     root = Path(os.path.abspath(root))
     reasons: list[DependencyIssue] = []
     if sys.version_info != (3, 13, 18, "final", 0):
         reasons.append(DependencyIssue("tooling_python", "interpreter_not_selected", 3))
     if sys.prefix == sys.base_prefix:
-        reasons.append(DependencyIssue("installed_environment", "virtual_environment_required", 3))
+        reasons.append(
+            DependencyIssue("installed_environment", "virtual_environment_required", 3),
+        )
     receipt = _read(root, "dependency-provenance.json")
     if isinstance(receipt, DependencyIssue):
         return DependencyReport(tuple([*reasons, receipt]))
     if hashlib.sha256(receipt).hexdigest() != PROVENANCE_SHA256:
         return DependencyReport(
-            tuple([*reasons, DependencyIssue("dependency-provenance.json", "receipt_not_selected")])
+            tuple(
+                [
+                    *reasons,
+                    DependencyIssue(
+                        "dependency-provenance.json",
+                        "receipt_not_selected",
+                    ),
+                ]
+            )
         )
     # The digest selects the reviewed complete document before this typed projection.
     selection = cast(_Selection, json.loads(receipt)["selection"])
@@ -188,7 +219,9 @@ def validate_dependency_alignment(root: Path) -> DependencyReport:
     reasons.extend(_installed(selection))
     native = bootstrap_native_tools(root)
     reasons.extend(DependencyIssue(x.path, x.code, x.exit_code) for x in native.reasons)
-    return DependencyReport(tuple(sorted(reasons, key=lambda x: (x.path, x.code, x.exit_code))))
+    return DependencyReport(
+        tuple(sorted(reasons, key=lambda x: (x.path, x.code, x.exit_code))),
+    )
 
 
 class _Arguments(argparse.Namespace):
@@ -218,7 +251,9 @@ def main(argv: list[str] | None = None, *, stdout: TextIO | None = None) -> int:
     try:
         args, unknown = parser.parse_known_args(argv, namespace=_Arguments())
     except argparse.ArgumentError:
-        report = DependencyReport((DependencyIssue("invocation", "invalid_arguments", 4),))
+        report = DependencyReport(
+            (DependencyIssue("invocation", "invalid_arguments", 4),),
+        )
         json_output = True
     else:
         json_output = args.json

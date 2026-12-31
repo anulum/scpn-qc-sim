@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -84,7 +85,7 @@ def test_a_sample_reads_back_every_fact() -> None:
         (lambda s: "[[", "not TOML"),
     ],
 )
-def test_partial_or_malformed_facts_are_refused(change: object, reason: str) -> None:
+def test_partial_or_malformed_facts_are_refused(change: Callable[[str], str], reason: str) -> None:
     """Refuse an unknown or missing table or key, a wrong type and every malformed value."""
     assert callable(change)
     with pytest.raises(FactsError, match=reason):

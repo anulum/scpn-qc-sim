@@ -191,8 +191,19 @@ class NativeToolReport:
             "gate": "native_tools",
             "scope": "selected_native_files",
             "operation": "install" if self.installed else "verify",
-            "status": {0: "pass", 2: "refused", 3: "unavailable", 4: "invalid"}[self.exit_code],
-            "reasons": [{"path": issue.path, "code": issue.code} for issue in self.reasons],
+            "status": {
+                0: "pass",
+                2: "refused",
+                3: "unavailable",
+                4: "invalid",
+            }[self.exit_code],
+            "reasons": [
+                {
+                    "path": issue.path,
+                    "code": issue.code,
+                }
+                for issue in self.reasons
+            ],
         }
 
 
@@ -219,6 +230,91 @@ def _read(root: Path, name: str, size: int) -> bytes | NativeToolIssue:
     return data
 
 
+def _downloads(root: Path, tool: NativeTool) -> tuple[bytes, bytes] | NativeToolIssue:
+    """Admit the archive and any separate licence before writing either target."""
+    archive = _read(
+        root,
+        ".tool-cache/native-downloads/" + tool.archive,
+        tool.archive_size,
+    )
+    if isinstance(archive, NativeToolIssue):
+        return archive
+    if hashlib.sha256(archive).hexdigest() != tool.archive_sha256:
+        return NativeToolIssue(tool.name, "native_archive_not_selected")
+    if not tool.licence_download:
+        return archive, b""
+    licence = _read(
+        root,
+        ".tool-cache/native-downloads/" + tool.licence_download,
+        tool.licence_size,
+    )
+    if isinstance(licence, NativeToolIssue):
+        return licence
+    if hashlib.sha256(licence).hexdigest() != tool.licence_sha256:
+        return NativeToolIssue(tool.name, "native_archive_not_selected")
+    return archive, licence
+
+
+def _payload(
+    tool: NativeTool, binary: bool, size: int, archive_data: bytes, licence_data: bytes
+) -> bytes:
+    """Read only the selected member or use its separately verified download."""
+    if binary and not tool.binary_member:
+        return archive_data
+    if not binary and tool.licence_download:
+        return licence_data
+    member = tool.binary_member if binary else tool.licence
+    with tarfile.open(fileobj=io.BytesIO(archive_data), mode="r:gz") as archive:
+        stream = cast(BinaryIO, archive.extractfile(member))
+        return stream.read(size + 1)
+
+
+def _verify_targets(
+    root: Path, tool: NativeTool, downloads: tuple[bytes, bytes] | None
+) -> list[NativeToolIssue]:
+    """Install missing targets only with admitted downloads, then check both files."""
+    reasons: list[NativeToolIssue] = []
+    targets = (
+        (
+            ".tool-cache/native/bin/" + tool.name,
+            True,
+            tool.binary_size,
+            tool.binary_sha256,
+            0o755,
+        ),
+        (
+            ".tool-cache/native/licences/" + tool.name + "/" + tool.licence,
+            False,
+            tool.licence_size,
+            tool.licence_sha256,
+            0o644,
+        ),
+    )
+    for name, binary, size, digest, mode in targets:
+        path = root / name
+        if _linked(root, path):
+            reasons.append(NativeToolIssue(name, "native_path_link_refused"))
+            continue
+        if downloads is not None and not path.exists():
+            data = _payload(tool, binary, size, *downloads)
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("xb") as output:
+                    output.write(data)
+                path.chmod(mode)
+            except OSError:
+                reasons.append(NativeToolIssue(name, "native_output_unavailable", 3))
+                continue
+        current = _read(root, name, size)
+        if isinstance(current, NativeToolIssue):
+            reasons.append(current)
+        elif hashlib.sha256(current).hexdigest() != digest:
+            reasons.append(NativeToolIssue(name, "native_file_not_selected"))
+        elif mode == 0o755 and not os.access(path, os.X_OK):
+            reasons.append(NativeToolIssue(name, "native_file_not_executable"))
+    return reasons
+
+
 def bootstrap_native_tools(root: Path, *, install: bool = False) -> NativeToolReport:
     """Verify selected files or install missing ones from exact local archives.
 
@@ -243,88 +339,34 @@ def bootstrap_native_tools(root: Path, *, install: bool = False) -> NativeToolRe
         if "\0" in str(root):
             raise ValueError("invalid root")
     except ValueError:
-        return NativeToolReport((NativeToolIssue("invocation", "invalid_root", 4),), install)
+        return NativeToolReport(
+            (NativeToolIssue("invocation", "invalid_root", 4),),
+            install,
+        )
     reasons: list[NativeToolIssue] = []
-    receipt = _read(root, "native-tool-provenance.json", FACTS.size("native-tool-provenance.json"))
+    receipt = _read(
+        root,
+        "native-tool-provenance.json",
+        FACTS.size("native-tool-provenance.json"),
+    )
     if isinstance(receipt, NativeToolIssue):
         return NativeToolReport((receipt,), install)
     if hashlib.sha256(receipt).hexdigest() != PROVENANCE_SHA256:
         return NativeToolReport(
-            (NativeToolIssue("native-tool-provenance.json", "native_receipt_not_selected"),),
+            (
+                NativeToolIssue(
+                    "native-tool-provenance.json",
+                    "native_receipt_not_selected",
+                ),
+            ),
             install,
         )
     for tool in TOOLS:
-        targets = (
-            (
-                ".tool-cache/native/bin/" + tool.name,
-                True,
-                tool.binary_size,
-                tool.binary_sha256,
-                0o755,
-            ),
-            (
-                ".tool-cache/native/licences/" + tool.name + "/" + tool.licence,
-                False,
-                tool.licence_size,
-                tool.licence_sha256,
-                0o644,
-            ),
-        )
-        archive_data = licence_data = b""
-        if install:
-            received = _read(
-                root, ".tool-cache/native-downloads/" + tool.archive, tool.archive_size
-            )
-            if isinstance(received, NativeToolIssue):
-                reasons.append(received)
-                continue
-            if hashlib.sha256(received).hexdigest() != tool.archive_sha256:
-                reasons.append(NativeToolIssue(tool.name, "native_archive_not_selected"))
-                continue
-            archive_data = received
-            if tool.licence_download:
-                licence = _read(
-                    root, ".tool-cache/native-downloads/" + tool.licence_download, tool.licence_size
-                )
-                if isinstance(licence, NativeToolIssue):
-                    reasons.append(licence)
-                    continue
-                if hashlib.sha256(licence).hexdigest() != tool.licence_sha256:
-                    reasons.append(NativeToolIssue(tool.name, "native_archive_not_selected"))
-                    continue
-                licence_data = licence
-        for name, binary, size, digest, mode in targets:
-            path = root / name
-            if _linked(root, path):
-                reasons.append(NativeToolIssue(name, "native_path_link_refused"))
-                continue
-            if install and not path.exists():
-                if binary and not tool.binary_member:
-                    data = archive_data
-                elif not binary and tool.licence_download:
-                    data = licence_data
-                else:
-                    member = tool.binary_member if binary else tool.licence
-                    with tarfile.open(
-                        fileobj=io.BytesIO(archive_data), mode="r:gz"
-                    ) as archive_file:
-                        stream = cast(BinaryIO, archive_file.extractfile(member))
-                        data = stream.read(size + 1)
-                try:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    with path.open("xb") as output:
-                        output.write(data)
-                    path.chmod(mode)
-                except OSError:
-                    reasons.append(NativeToolIssue(name, "native_output_unavailable", 3))
-                    continue
-            current = _read(root, name, size)
-            if isinstance(current, NativeToolIssue):
-                reasons.append(current)
-            elif hashlib.sha256(current).hexdigest() != digest:
-                reasons.append(NativeToolIssue(name, "native_file_not_selected"))
-            elif mode == 0o755 and not os.access(path, os.X_OK):
-                reasons.append(NativeToolIssue(name, "native_file_not_executable"))
+        downloads = _downloads(root, tool) if install else None
+        if isinstance(downloads, NativeToolIssue):
+            reasons.append(downloads)
+            continue
+        reasons.extend(_verify_targets(root, tool, downloads))
     return NativeToolReport(tuple(reasons), install)
 
 
